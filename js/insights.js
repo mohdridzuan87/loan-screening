@@ -47,7 +47,7 @@ export function insights(profile, ap, cfg) {
   else if (p.tenureMonths < 12) bad.push('Less than 12 months with the current employer');
 
   if (ap.margin > cfg.marginMax) bad.push(`Loan is ${ap.margin.toFixed(0)}% of the price, above the usual ${cfg.marginMax}% margin`);
-  if (!p.credit.verified) bad.push('No CCRIS or CTOS report seen yet, so the result is less certain');
+  if (!p.credit.verified) bad.push('No credit report seen yet, so the result is less certain');
   return { good: good.slice(0, 5), bad: bad.slice(0, 5) };
 }
 
@@ -63,7 +63,7 @@ export function bringList(profile) {
     l.push('EA form, if overtime, commission or bonus should be counted');
     l.push(`${p.docs.statementMonths >= 3 ? '3 to 6 months of bank statements (have)' : '3 to 6 months of bank statements (salary account)'}`);
   }
-  if (!p.credit.verified) l.push('CCRIS or CTOS report (check and fix errors before applying)');
+  if (!p.credit.verified) l.push('Credit report (check and fix errors before applying)');
   if (!p.docs.bankRef) l.push('Bank reference letter, if the bank or Toyota Capital asks for it');
   l.push('Proof of address (latest utility bill)');
   return l;

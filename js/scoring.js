@@ -368,7 +368,7 @@ export function recommend(p, loan, cfg = DEFAULT_CFG, prices = {}) {
 
   if (base.knock.length) {
     act('guarantor', 'high', 'Bring a guarantor with a clean credit record',
-      `This profile has an adverse record (${base.knock.join('; ')}), which limits the approval chance to 15% at best. A guarantor with a clean CCRIS plus a manual appeal is the realistic route.`);
+      `This profile has an adverse record (${base.knock.join('; ')}), which limits the approval chance to 15% at best. A guarantor with a clean credit record plus a manual appeal is the realistic route.`);
     if (p.credit.arrears >= 1 || p.credit.saa) act('regularise', 'medium', 'Clear the arrears, then re-apply',
       'Settle all overdue instalments and keep 6 to 12 months of clean payment history before applying again.');
     if (p.bank.returned) act('cheque', 'medium', 'Stop returned cheques and insufficient funds',
@@ -432,7 +432,7 @@ export function recommend(p, loan, cfg = DEFAULT_CFG, prices = {}) {
   }
 
   /* quality and documentation actions */
-  if (!p.credit.verified) act('ccris', 'medium', 'Get a CCRIS or CTOS report before applying',
+  if (!p.credit.verified) act('ccris', 'medium', 'Get your credit report before applying',
     'The banks will see it anyway. Checking first lets you fix arrears or wrong entries early, and this screening becomes more accurate with it.');
   if (p.credit.verified && !p.credit.hasHistory) act('thin', 'medium', 'Build a credit record or go through Toyota Capital',
     'Banks treat a thin file as higher risk. Toyota Capital is usually more open to clean first-time borrowers. A small card used and fully paid for 6 months also helps.');

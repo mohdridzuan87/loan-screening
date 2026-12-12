@@ -11,9 +11,9 @@ export const tierWord = (prob, knock) => (knock ? 'Unlikely' : prob >= 80 ? 'Lik
 const tierClass = (prob, knock) => (knock ? 'bad' : prob >= 80 ? 'good' : prob >= 55 ? 'mid' : prob >= 35 ? 'warn' : 'bad');
 const ordinal = n => (n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : n + 'th');
 
-const head = (ctx, n) => `<header class="rh"><div class="brand"><span class="logo"></span>Loan Screening</div>
+const head = (ctx, n) => `<header class="rh"><div class="brand"><span class="logo"></span>Wan Jasni Loan Screening</div>
   <div class="meta">${esc(fmtDate(ctx.ts))}${ctx.sa.name ? ' · ' + esc(ctx.sa.name) : ''}${ctx.sa.phone ? ' · ' + esc(ctx.sa.phone) : ''}${ctx.sa.branch ? ' · ' + esc(ctx.sa.branch) : ''}</div></header>`;
-const foot = n => `<footer class="rf"><span>Indicative estimate from the documents supplied. Not a CTOS or CCRIS score and not a lender decision.</span><span>Page ${n} of 3</span></footer>`;
+const foot = n => `<footer class="rf"><span>Indicative estimate from the documents supplied. Not a lender decision.</span><span>Page ${n} of 3</span></footer>`;
 
 function verdict(title, r, ap, cfg, sub) {
   const k = ap.knock.length > 0;
@@ -47,7 +47,7 @@ function page1(ctx) {
     <div class="vrow">${verdict('Local banks', ap.bank, ap, cfg, 'Instalment')}${verdict('Toyota Capital', ap.toyota, ap, cfg, ap.ezInstalment ? 'Initial' : 'Instalment')}</div>
     <div class="advice"><label>Recommended route</label><p>${esc(R.advice)}</p></div>
     <div class="scorerow">
-      <div class="gcol">${gauge(R.score.score, R.score.band)}<div class="gnote">Estimated credit score (CTOS-style bands)<br>Confidence in this result: <b>${esc(R.score.confidence.level)}</b></div></div>
+      <div class="gcol">${gauge(R.score.score, R.score.band)}<div class="gnote">Estimated credit score<br>Confidence in this result: <b>${esc(R.score.confidence.level)}</b></div></div>
       <div class="lists"><div><h3 class="g">What helps</h3><ul class="ticks">${li(ins.good)}</ul></div><div><h3 class="w">What hurts</h3><ul class="crosses">${li(ins.bad)}</ul></div></div>
     </div>
     ${foot(1)}</section>`;
@@ -70,7 +70,7 @@ function page2(ctx) {
     <div class="two">
       <div><h2>Recognised monthly income</h2><table class="tb">${incomeRows.join('')}${row('<b>Recognised income</b>', '<b>' + rm(ap.income) + '</b>', 'tot')}</table></div>
       <div><h2>Monthly commitments</h2><table class="tb">
-        ${row('Credit report (CCRIS / CTOS)', p.credit.verified || com.bureau ? rm(com.bureau) : 'not supplied')}
+        ${row('Credit report',p.credit.verified || com.bureau ? rm(com.bureau) : 'not supplied')}
         ${row('Payslip loan deductions', rm(com.payslip))}
         ${row('Recurring debits in bank statements', rm(com.bank))}
         ${row('Counted (highest of report and payslip + bank)', rm(ap.existing), 'tot')}
@@ -91,7 +91,7 @@ function page2(ctx) {
     <div class="docs">
       ${doc('Payslips', p.docs.payslips > 0 || se, se ? 'Not required for self-employed' : p.docs.payslips + ' month(s) read')}
       ${doc('Bank statements', p.docs.statementMonths > 0, p.docs.statementMonths ? p.docs.statementMonths + ' month(s) read' : 'Not supplied')}
-      ${doc('Credit report (CCRIS / CTOS)', p.credit.verified, p.credit.verified ? p.credit.facilities + ' facilit' + (p.credit.facilities === 1 ? 'y' : 'ies') + ' listed' : 'Not supplied')}
+      ${doc('Credit report',p.credit.verified, p.credit.verified ? p.credit.facilities + ' facilit' + (p.credit.facilities === 1 ? 'y' : 'ies') + ' listed' : 'Not supplied')}
       ${doc('Bank reference', p.docs.bankRef, p.docs.bankRef ? (p.credit.bankRefOk === false ? 'Conduct not satisfactory' : 'Conduct satisfactory') : 'Not supplied')}
     </div>
     <h2>Red flags</h2><ul class="crosses flags">${flags}</ul>
@@ -120,7 +120,7 @@ function page3(ctx) {
     <ol class="actions">${acts || '<li><div><b>No action needed</b><span>Submit with complete documents.</span></div></li>'}</ol>
     ${budget}
     <h2>Bring these documents</h2><ul class="bring">${bring}</ul>
-    <p class="disc">This screening is an estimate made on the device from the documents supplied by the customer. The credit score follows the CTOS score bands but is not a CTOS, CCRIS or bank score. Final approval, rate and margin are decided by the bank or Toyota Capital. Documents were read on the device and were not uploaded.</p>
+    <p class="disc">This screening is an estimate made on the device from the documents supplied by the customer. The credit score is an estimate and is not a bank score. Final approval, rate and margin are decided by the bank or Toyota Capital. Documents were read on the device and were not uploaded.</p>
     ${foot(3)}</section>`;
 }
 
