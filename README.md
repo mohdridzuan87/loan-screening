@@ -15,6 +15,12 @@ Live: <https://mohdridzuan87.github.io/loan-screening/>. It also runs inside SA 
 - Documents are never uploaded or stored. Only the figures you confirm are saved (history on the device, and in your own Google Drive if you sign in).
 - The score is an **estimate**. It is not a CTOS, CCRIS or bank score and it is not a lender decision. The Review step lets the advisor correct every figure that was read.
 
+## Lender DSR limits and the deposit
+
+DSR limits are modelled per lender (Settings, Lender rules; defaults from Wan, 13 Dec 2026): conservative banks (Maybank, Public Bank, CIMB) healthy below 50%, high commitment above 60%, highest 65%; flexible banks (RHB, AmBank, Hong Leong) 55 / 65 / 70%; Toyota Capital 60 / 70 / 75%, up to 80% case by case. The headline bank figure is the better of the two bank groups; both are shown. A saved setting that still equals the old default (65 / 65 / 72) moves to the new default.
+
+A higher deposit counts in three ways, in the engine, the What-if panel and the plan of actions: (1) a smaller loan share (LTV) is less lender risk (up to `ltvBonusMax` points, and the existing penalty above the usual margin); (2) a lower instalment lowers the DSR; (3) a smaller loan is a stronger case for better terms, shown as a tier and an example saving for a `rateRelief` cut, never counted as a promise.
+
 ## VSO order button
 
 Step 1 has a **VSO order** button. It lists the advisor's orders from the VSO Order app (same site storage on this device, plus the `Data VSO Order` file in Google Drive when signed in; read only) and fills the customer name and the car variant. The VSO variant text (for example `COROLLA 1.8G A/T`) is matched to the Toyota price list in `js/vso.js`; if a variant is not in the price list (GR86, BZ4X and so on) the name is still filled and the price is typed by hand. `tests/vso.test.mjs` checks all 42 VSO variants.

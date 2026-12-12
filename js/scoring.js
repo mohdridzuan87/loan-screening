@@ -7,12 +7,22 @@
 
 export const DEFAULT_CFG = {
   rate: 2.5,            // flat % p.a. used for screening
-  bankComfortDsr: 55,   // banks: comfort zone (%)
-  bankMaxDsr: 65,       // banks: upper limit for a normal approval (%)
-  tcDsr: 65,            // Toyota Capital: standard band (%)
-  tcMaxDsr: 72,         // Toyota Capital: upper limit with strong balance (%)
+  /* DSR thresholds (%): healthy / high commitment / highest. Healthy: rated High with clean conduct. Above "high commitment":
+     needs a strong profile. Above the highest: rated low (Toyota Capital still looks at it case by case up to tcCaseDsr). */
+  consComfortDsr: 50,   // conservative banks (Maybank, Public Bank, CIMB): healthy below
+  consHighDsr: 60,      //   high commitment above
+  consMaxDsr: 65,       //   highest (60-65)
+  bankComfortDsr: 55,   // flexible banks (RHB, AmBank, Hong Leong): healthy below
+  bankHighDsr: 65,      //   high commitment above
+  bankMaxDsr: 70,       //   highest (65-70)
+  tcDsr: 60,            // Toyota Capital: healthy below
+  tcHighDsr: 70,        //   high commitment above
+  tcMaxDsr: 75,         //   usual highest
+  tcCaseDsr: 80,        //   case by case only, with a strong profile
   ezReduction: 22,      // Toyota EZ Beli: initial instalment cut vs the 9-year instalment (%)
   marginMax: 90,        // typical bank margin of financing (%)
+  ltvBonusMax: 4,       // approval points added when the loan is 30+ points below the usual margin: a smaller loan is less risk for the lender
+  rateRelief: 0.1,      // flat % p.a. a lender may take off a low-margin loan; only used for the example saving, never counted as a promise
   seRecognition: 20,    // self-employed: % of average monthly inflows counted as income
   varRecognition: 50,   // % of overtime / commission / bonus counted as income
   targetProb: 80        // "approved with confidence" target used by recommendations
@@ -180,6 +190,41 @@ export function creditScore(p, cfg = DEFAULT_CFG, ov = {}) {
   return { score, band: bandOf(score), pillars, composite: round(composite, 1), confidence: confidence(p), capped: caps.length > 0 };
 }
 
+/* ---------- what a bigger deposit does (three effects) ----------
+   1. Smaller loan: the loan is a smaller share of the price (LTV / margin), so the lender carries less risk.
+      The engine adds up to cfg.ltvBonusMax points below the usual margin, and takes points off above it.
+   2. Lower instalment: the principal is smaller, so the instalment and the DSR fall (this is inside approval() already).
+   3. Better terms: a low-margin loan is a stronger case to ask for a lower rate. Shown as a tier and an example
+      saving only; the approval chance does not count on a rate the lender has not offered. */
+export function ltvBonus(margin, price, cfg) {
+  if (!(price > 0)) return 0;
+  return (cfg.ltvBonusMax ?? 0) * clamp((cfg.marginMax - margin) / 30);
+}
+export function termsFor(principal, margin, rate, years, cfg) {
+  const gap = cfg.marginMax - margin;
+  const tier = principal <= 0 ? 'standard' : gap >= 20 ? 'strong' : gap >= 10 ? 'good' : gap >= 0 ? 'standard' : 'weak';
+  const label = { strong: 'Strong', good: 'Good', standard: 'Standard', weak: 'Weaker' }[tier];
+  const note = {
+    strong: 'A small loan is a strong case to ask the lender for a lower rate or better terms.',
+    good: 'A lower loan share gives you room to ask the lender for a better rate.',
+    standard: 'Standard terms. A bigger deposit gives you more to negotiate with.',
+    weak: 'The loan is above the usual margin: expect a higher rate or a lower financing limit.'
+  }[tier];
+  const relief = Math.min(Math.max(0, num(cfg.rateRelief)), rate);
+  const monthlySaving = principal > 0 && relief > 0 ? hpMonthly(principal, rate, years) - hpMonthly(principal, rate - relief, years) : 0;
+  return { tier, label, note, relief, monthlySaving, totalSaving: monthlySaving * years * 12 };
+}
+/* the effect of the deposit in this setup; with a base result, also the change against it */
+export function depositEffect(ap, base = null, step = 5000) {
+  const perStep = hpMonthly(step, ap.rate, ap.years);
+  const eff = { step, perStep, dsrPerStep: ap.income > 0 ? (perStep / ap.income) * 100 : null, loan: ap.principal, ltv: ap.margin, terms: ap.terms, vs: null };
+  if (base && Math.abs(base.deposit - ap.deposit) >= 1) {
+    eff.vs = { deposit: ap.deposit - base.deposit, loan: base.principal - ap.principal, ltv: base.margin - ap.margin, inst: base.standardInstalment - ap.standardInstalment,
+      dsrBank: base.bank.dsr - ap.bank.dsr, dsrToyota: base.toyota.dsr - ap.toyota.dsr, bank: ap.bank.prob - base.bank.prob, toyota: ap.toyota.prob - base.toyota.prob };
+  }
+  return eff;
+}
+
 /* ---------- approval chance for one loan ---------- */
 const tierFor = (prob, knock) => (knock || prob <= 15 ? 'High risk' : prob >= 80 ? 'High' : prob >= 55 ? 'Moderate' : 'Borderline');
 const knockoutProb = dsr => round(5 + 10 * clamp((80 - dsr) / 40));
@@ -206,44 +251,61 @@ export function approval(p, loan, cfg = DEFAULT_CFG, ov = {}) {
   const knock = knockouts(p);
   const cr = p.credit, bk = p.bank;
   const conf = confirmedEff(p);
+  const bonus = knock.length ? 0 : ltvBonus(margin, price, cfg);   // factor 1: a smaller loan is less risk for the lender
+  const terms = termsFor(principal, margin, rate, years, cfg);      // factor 3: better terms to ask for
+  const smallLoan = `the smaller loan (${round(margin)}% of the price) lowers the lender's risk`;
 
-  /* --- banks --- */
-  let bankP, bankReason;
+  /* --- banks: conservative (Maybank, Public Bank, CIMB) and flexible (RHB, AmBank, Hong Leong) have different DSR limits --- */
   const thinFile = cr.verified && !cr.hasHistory;
   const unconfirmedGrad = p.employment === 'fresh_grad' && !p.confirmed;
-  if (knock.length) { bankP = knockoutProb(dsrBank); bankReason = 'Adverse record: manual appeal or a guarantor is needed'; }
-  else {
-    const high = dsrBank <= cfg.bankComfortDsr && ndiBank >= 1500 && cr.arrears === 0 && conf && !thinFile;
-    const moderate = dsrBank <= cfg.bankMaxDsr && ndiBank >= 1200 && cr.arrears <= 1 && !thinFile && !unconfirmedGrad;
-    if (high) {
-      bankP = 80 + 12 * clamp((cfg.bankComfortDsr - dsrBank) / 25) + 3 * clamp((ndiBank - 1500) / 3000);
-      bankReason = 'Inside the bank DSR comfort zone with clean conduct';
-    } else if (moderate) {
-      bankP = 55 + 24 * clamp((cfg.bankMaxDsr - dsrBank) / Math.max(1, cfg.bankMaxDsr - cfg.bankComfortDsr));
-      if (!conf) bankP -= 6;
-      if (cr.arrears === 1) bankP -= 5;
-      bankReason = dsrBank > cfg.bankComfortDsr ? `DSR above ${cfg.bankComfortDsr}%: depends on the bank's appetite` : 'Conduct or job status keeps it out of the top tier';
-    } else {
-      bankP = 54 - 34 * clamp((dsrBank - cfg.bankMaxDsr) / 25);
-      if (thinFile) bankP = Math.min(bankP, 45);
-      if (unconfirmedGrad) bankP = Math.min(bankP, 40);
-      if (ndiBank < 1200) bankP = Math.min(bankP, 45 - 20 * clamp((1200 - ndiBank) / 1200));
-      const bits = [];
-      if (dsrBank > cfg.bankMaxDsr) bits.push(`DSR above ${cfg.bankMaxDsr}%`);
-      if (ndiBank < 1200) bits.push('money left each month is under RM1,200');
-      if (thinFile) bits.push('thin credit file');
-      if (unconfirmedGrad) bits.push('not yet a confirmed staff');
-      if (cr.arrears === 1 && dsrBank > cfg.bankComfortDsr) bits.push('1 month arrears');
-      bankReason = bits.length ? 'Low: ' + bits.join(', ') : 'Low bank appetite';
+  const bankFor = th => {
+    let bankP, bankReason;
+    if (knock.length) { bankP = knockoutProb(dsrBank); bankReason = 'Adverse record: manual appeal or a guarantor is needed'; }
+    else {
+      const high = dsrBank <= th.comfort && ndiBank >= 1500 && cr.arrears === 0 && conf && !thinFile;
+      const moderate = dsrBank <= th.max && ndiBank >= 1200 && cr.arrears <= 1 && !thinFile && !unconfirmedGrad;
+      if (high) {
+        bankP = 80 + 12 * clamp((th.comfort - dsrBank) / 25) + 3 * clamp((ndiBank - 1500) / 3000);
+        bankReason = 'Inside the bank DSR comfort zone with clean conduct';
+      } else if (moderate) {
+        bankP = 55 + 24 * clamp((th.max - dsrBank) / Math.max(1, th.max - th.comfort));
+        if (!conf) bankP -= 6;
+        if (cr.arrears === 1) bankP -= 5;
+        if (dsrBank > th.high) bankP -= 4;
+        bankReason = dsrBank > th.high ? `DSR above ${th.high}% counts as high commitment: needs a strong profile`
+          : dsrBank > th.comfort ? `DSR above ${th.comfort}%: depends on the bank's appetite` : 'Conduct or job status keeps it out of the top tier';
+      } else {
+        bankP = 54 - 34 * clamp((dsrBank - th.max) / 25);
+        if (thinFile) bankP = Math.min(bankP, 45);
+        if (unconfirmedGrad) bankP = Math.min(bankP, 40);
+        if (ndiBank < 1200) bankP = Math.min(bankP, 45 - 20 * clamp((1200 - ndiBank) / 1200));
+        const bits = [];
+        if (dsrBank > th.max) bits.push(`DSR above ${th.max}%`);
+        if (ndiBank < 1200) bits.push('money left each month is under RM1,200');
+        if (thinFile) bits.push('thin credit file');
+        if (unconfirmedGrad) bits.push('not yet a confirmed staff');
+        if (cr.arrears === 1 && dsrBank > th.comfort) bits.push('1 month arrears');
+        bankReason = bits.length ? 'Low: ' + bits.join(', ') : 'Low bank appetite';
+      }
+      if (bonus >= 0.5) { bankP += bonus; if (bonus >= 1) bankReason += '; ' + smallLoan; }
+      if (margin > cfg.marginMax) {
+        bankP -= Math.min(12, (margin - cfg.marginMax) * 1.2);
+        bankReason += `; margin ${round(margin)}% is above the usual ${cfg.marginMax}%`;
+      }
+      if (!cr.verified) { bankP = Math.min(bankP, 90) - 4; bankReason += '; credit report not seen yet'; }
+      bankP = clamp(bankP, 16, 95);
     }
-    if (margin > cfg.marginMax) {
-      bankP -= Math.min(12, (margin - cfg.marginMax) * 1.2);
-      bankReason += `; margin ${round(margin)}% is above the usual ${cfg.marginMax}%`;
-    }
-    if (!cr.verified) { bankP = Math.min(bankP, 90) - 4; bankReason += '; credit report not seen yet'; }
-    bankP = clamp(bankP, 16, 95);
-  }
-  bankP = round(bankP);
+    return { prob: round(bankP), reason: bankReason };
+  };
+  const THC = { comfort: cfg.consComfortDsr, high: cfg.consHighDsr, max: cfg.consMaxDsr };
+  const THF = { comfort: cfg.bankComfortDsr, high: cfg.bankHighDsr, max: cfg.bankMaxDsr };
+  const bc = bankFor(THC), bf = bankFor(THF);
+  const bankBest = bc.prob > bf.prob ? bc : bf;   // the advisor can pick the bank, so the headline is the better of the two
+  const bankP = bankBest.prob, bankReason = bankBest.reason;
+  const bankTypes = [
+    { id: 'flex', name: 'Flexible banks', examples: 'RHB, AmBank, Hong Leong', prob: bf.prob, tier: tierFor(bf.prob, knock.length > 0), reason: bf.reason, ...THF },
+    { id: 'cons', name: 'Conservative banks', examples: 'Maybank, Public Bank, CIMB', prob: bc.prob, tier: tierFor(bc.prob, knock.length > 0), reason: bc.reason, ...THC }
+  ];
 
   /* --- Toyota Capital --- */
   let tcP, tcReason;
@@ -262,12 +324,16 @@ export function approval(p, loan, cfg = DEFAULT_CFG, ov = {}) {
       tcP = 60 + 19 * clamp((cfg.tcMaxDsr - eff) / Math.max(1, cfg.tcMaxDsr - cfg.tcDsr));
       if (!strongBalance) tcP -= 6;
       if (!clean) tcP -= 5;
-      tcReason = strongBalance ? `DSR ${cfg.tcDsr}-${cfg.tcMaxDsr}% supported by a healthy bank balance` : `DSR ${cfg.tcDsr}-${cfg.tcMaxDsr}%: needs a guarantor or a stronger balance`;
+      if (eff > cfg.tcHighDsr) tcP -= 4;
+      tcReason = (eff > cfg.tcHighDsr ? `DSR above ${cfg.tcHighDsr}% counts as high commitment: ` : `DSR ${cfg.tcDsr}-${cfg.tcMaxDsr}%: `)
+        + (strongBalance ? 'supported by a healthy bank balance' : 'needs a guarantor or a stronger balance');
     } else {
       tcP = 59 - 39 * clamp((eff - cfg.tcMaxDsr) / 20);
       if (ndiTC < 1000) tcP = Math.min(tcP, 50 - 20 * clamp((1000 - ndiTC) / 1000));
-      tcReason = eff > cfg.tcMaxDsr ? `Low: DSR above ${cfg.tcMaxDsr}%` : 'Low: thin money left each month';
+      if (eff > cfg.tcCaseDsr) tcP = Math.min(tcP, 30);
+      tcReason = eff > cfg.tcMaxDsr ? `Low: DSR above ${cfg.tcMaxDsr}% (up to ${cfg.tcCaseDsr}% only case by case)` : 'Low: thin money left each month';
     }
+    if (bonus >= 0.5) { tcP += bonus; if (bonus >= 1) tcReason += '; ' + smallLoan; }
     if (!cr.verified) { tcP = Math.min(tcP, 90) - 3; tcReason += '; credit report not seen yet'; }
     tcP = clamp(tcP, 16, 95);
   }
@@ -275,9 +341,9 @@ export function approval(p, loan, cfg = DEFAULT_CFG, ov = {}) {
 
   const best = tcP > bankP ? { route: 'toyota', prob: tcP } : { route: 'bank', prob: bankP };
   return {
-    income, existing, commitments: com, principal, margin, years, rate, price, deposit,
+    income, existing, commitments: com, principal, margin, years, rate, price, deposit, terms, ltvBonus: round(bonus, 1),
     standardInstalment: std, ezInstalment: ez, instalmentTC: instTC,
-    bank: { prob: bankP, tier: tierFor(bankP, knock.length > 0), reason: bankReason, dsr: dsrBank, ndi: ndiBank, instalment: instBank },
+    bank: { prob: bankP, tier: tierFor(bankP, knock.length > 0), reason: bankReason, dsr: dsrBank, ndi: ndiBank, instalment: instBank, types: bankTypes, lender: bankBest === bc && bc.prob > bf.prob ? 'cons' : 'flex' },
     toyota: { prob: tcP, tier: tierFor(tcP, knock.length > 0), reason: tcReason, dsr: dsrTC, ndi: ndiTC, instalment: instTC },
     best, knock,
     flags: redFlags(p)
@@ -356,6 +422,14 @@ export function variantsWithin(p, loan, cfg, byGrade, limit = 4) {
 const rm = v => 'RM' + Math.round(v).toLocaleString('en-MY');
 const pair = r => ({ bank: r.bank.prob, toyota: r.toyota.prob });
 const routeName = k => (k === 'toyota' ? 'Toyota Capital' : 'local banks');
+const TERMS_LINE = "A smaller loan is also a stronger case to ask for a better rate or terms.";
+/* one sentence for the three effects of a bigger deposit: smaller loan (less lender risk), lower instalment and DSR */
+function depositWhy(base, r, k) {
+  const route = k === 'toyota' ? 'toyota' : 'bank';
+  const a = base[route].dsr, b = r[route].dsr;
+  const dsr = a < 900 && b < 900 ? `, so the DSR falls from ${a.toFixed(0)}% to ${b.toFixed(0)}%` : '';
+  return `A total deposit of ${rm(r.deposit)} cuts the loan to ${rm(r.principal)} (${round(r.margin)}% of the price, less risk for the lender) and the instalment to ${rm(r.standardInstalment)} a month${dsr}.`;
+}
 
 export function recommend(p, loan, cfg = DEFAULT_CFG, prices = {}) {
   p = normalizeProfile(p);
@@ -391,8 +465,19 @@ export function recommend(p, loan, cfg = DEFAULT_CFG, prices = {}) {
       seen.add(f.deposit);
       const extra = f.deposit - loan.deposit;
       act('deposit-' + k, extra <= loan.price * 0.1 ? 'high' : 'medium', `Increase the deposit by ${rm(extra)}`,
-        `A total deposit of ${rm(f.deposit)} brings the instalment to ${rm(f.result.standardInstalment)} a month and ${routeName(k)} to ${f.result[k].prob}%.`,
+        `${depositWhy(base, f.result, k)} ${routeName(k)} moves to ${f.result[k].prob}%. ${TERMS_LINE}`,
         f.result, { apply: { deposit: f.deposit }, gain: f.result[k].prob - before[k] });
+    }
+    // no deposit reaches the target on its own: a bigger deposit is still part of the plan when it helps
+    if (!seen.size) {
+      const room = Math.floor(Math.max(0, loan.price * 0.5 - loan.deposit) / 500) * 500;
+      const extra = Math.min(stepUp(loan.price * 0.1, 500), room);
+      if (extra >= 500) {
+        const r = approval(p, { ...loan, deposit: loan.deposit + extra }, cfg), k = base.best.route;
+        if (r.best.prob > base.best.prob || r.bank.dsr < base.bank.dsr - 0.5) act('deposit-more', 'medium', `Increase the deposit by ${rm(extra)}`,
+          `${depositWhy(base, r, k)} ${routeName(k)} moves to ${r[k].prob}%. This does not reach ${target}% by itself, so combine it with the steps below. ${TERMS_LINE}`,
+          r, { apply: { deposit: r.deposit } });
+      }
     }
     // longer tenure
     if (!loan.ez && loan.years < 9) {
@@ -431,6 +516,15 @@ export function recommend(p, loan, cfg = DEFAULT_CFG, prices = {}) {
     }
   }
 
+  /* already at the target, but a thin deposit: a bigger one still lifts the chance and the terms */
+  if (!anyBelow && loan.price > 0 && base.margin > cfg.marginMax - 10 && base.margin <= cfg.marginMax) {
+    const dep = Math.ceil((loan.price * (1 - (cfg.marginMax - 10) / 100)) / 500) * 500;
+    if (dep > loan.deposit && dep <= loan.price * 0.5) {
+      const r = approval(p, { ...loan, deposit: dep }, cfg);
+      act('deposit-terms', 'low', `Consider a bigger deposit of ${rm(dep)}`, `${depositWhy(base, r, base.best.route)} ${TERMS_LINE}`, r, { apply: { deposit: r.deposit } });
+    }
+  }
+
   /* quality and documentation actions */
   if (!p.credit.verified) act('ccris', 'medium', 'Get your credit report before applying',
     'The banks will see it anyway. Checking first lets you fix arrears or wrong entries early, and this screening becomes more accurate with it.');
@@ -452,8 +546,11 @@ export function recommend(p, loan, cfg = DEFAULT_CFG, prices = {}) {
     'Lenders ask for the latest 3 months. Add the EA form if there is overtime, commission or bonus so it is counted.');
   if (p.docs.statementMonths < 3) act('statements', 'low', 'Prepare 3 to 6 months of bank statements',
     'Use the account where the salary is credited. Pages must be complete, with the balance column visible.');
-  if (base.margin > cfg.marginMax) act('margin', 'low', `Aim for a deposit of at least ${100 - cfg.marginMax}%`,
-    `Most banks finance up to about ${cfg.marginMax}% of the price. This setup finances ${round(base.margin)}%.`);
+  if (base.margin > cfg.marginMax && loan.price > 0 && !actions.some(a => a.id.startsWith('deposit'))) {
+    const r = approval(p, { ...loan, deposit: Math.ceil((loan.price * (1 - cfg.marginMax / 100)) / 500) * 500 }, cfg);
+    act('margin', 'low', `Aim for a deposit of at least ${100 - cfg.marginMax}%`,
+      `Most banks finance up to about ${cfg.marginMax}% of the price. This setup finances ${round(base.margin)}%. ${depositWhy(base, r, base.best.route)} ${TERMS_LINE}`, r, { apply: { deposit: r.deposit } });
+  }
 
   if (!anyBelow && !actions.some(a => a.impact !== 'low')) {
     act('ready', 'low', 'Profile is strong: submit with complete documents',
@@ -472,7 +569,11 @@ function finish(actions) {
 export function routeAdvice(r) {
   const b = r.bank.prob, t = r.toyota.prob;
   if (r.knock.length) return 'Both routes need a guarantor or a manual appeal.';
-  if (b >= 80 && b >= t - 5) return 'Apply to the banks first (lower rates), with Toyota Capital as the backup.';
+  if (b >= 80 && b >= t - 5) {
+    const cons = r.bank.types && r.bank.types.find(x => x.id === 'cons');
+    return cons && cons.prob < 70 ? 'Apply to the flexible banks (RHB, AmBank, Hong Leong) first, with Toyota Capital as the backup. Conservative banks are tighter at this DSR.'
+      : 'Apply to the banks first (lower rates), with Toyota Capital as the backup.';
+  }
   if (t >= 80 && t > b + 5) return 'Go through Toyota Capital first; the banks are less likely at this setup.';
   if (b >= 55 || t >= 55) return t > b ? 'Toyota Capital is the better first try. Improve the setup below before submitting.' : 'Try the banks first, but improve the setup below before submitting.';
   return 'Do not submit yet. Change the setup first, or bring a guarantor.';

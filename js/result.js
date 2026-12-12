@@ -1,6 +1,6 @@
 /* Screen 4: the result (score, approval chance, what to do) and the report viewer / exporter. */
 import { S, env, hooks, loanForScoring, adjustedPrices, rebateFor, saveDraftSoon, loanRate } from './state.js';
-import { evaluate, PILLARS, hpMonthly } from './scoring.js';
+import { evaluate, PILLARS, hpMonthly, approval, depositEffect } from './scoring.js';
 import { gauge, probBar, probColor, dsrMeter, bandScale, pillarBar } from './charts.js';
 import { insights } from './insights.js';
 import { buildReport, makePdf, reportName, EMP, tierWord } from './report.js';
@@ -37,11 +37,10 @@ function partA() {
   const better = !k && Math.abs(ap.bank.prob - ap.toyota.prob) >= 5 ? (ap.toyota.prob > ap.bank.prob ? 'toyota' : 'bank') : '';
   const route = (name, key, sub) => { const r = ap[key]; return `<div class="route"><div class="rn"><span>${name}</span>${better === key ? '<span class="best">Better first try</span>' : ''}</div>
     <div class="pv" style="color:${probColor(r.prob)}">${r.prob}<small>%</small></div><div class="tw">${esc(tierWord(r.prob, k))}</div>${probBar(r.prob, r.tier)}
-    <div class="rr">${esc(r.reason)}</div>
+    <div class="rr">${esc(r.reason)}</div>${key === 'bank' && r.types ? `<div class="bts">${r.types.map(t => `<div><span>${esc(t.name)}<small>${esc(t.examples)}</small></span><b style="color:${probColor(t.prob)}">${t.prob}%</b></div>`).join('')}</div>` : ''}
     <div class="rk"><div><span>DSR</span><b>${r.dsr > 900 ? 'n/a' : r.dsr.toFixed(0) + '%'}</b></div><div><span>${sub}</span><b>${rm(r.instalment)}</b></div><div><span>Left each month</span><b>${rm(Math.max(0, r.ndi))}</b></div></div></div>`; };
-  const zb = [{ to: env.cfg.bankComfortDsr, color: '#34c759' }, { to: env.cfg.bankMaxDsr, color: '#ffcc00' }, { to: 90, color: '#ff3b30' }];
-  const zt = [{ to: env.cfg.tcDsr, color: '#34c759' }, { to: env.cfg.tcMaxDsr, color: '#ffcc00' }, { to: 90, color: '#ff3b30' }];
-  const mrow = (name, dsr, z) => `<div class="mrow"><div class="ml"><span style="font-weight:500">${name}</span><span>${dsr > 900 ? 'n/a' : dsr.toFixed(0) + '%'}</span></div>${dsrMeter(Math.min(dsr, 90), z, [{ at: z[0].to, text: z[0].to + '%' }, { at: z[1].to, text: z[1].to + '%' }])}</div>`;
+  const c = env.cfg, zn = (a, b) => [{ to: a, color: '#34c759' }, { to: b, color: '#ffcc00' }, { to: 90, color: '#ff3b30' }];
+  const mrow = (name, sub, dsr, z) => `<div class="mrow"><div class="ml"><span style="font-weight:500">${name}<small>${sub}</small></span><span>${dsr > 900 ? 'n/a' : dsr.toFixed(0) + '%'}</span></div>${dsrMeter(Math.min(dsr, 90), z, [{ at: z[0].to, text: z[0].to + '%' }, { at: z[1].to, text: z[1].to + '%' }])}</div>`;
   return `<div class="card scorecard"><div class="eyebrow">Estimated credit score</div>${gauge(sc.score, sc.band, { dark: matchMedia('(prefers-color-scheme: dark)').matches })}${bandScale(sc.score)}
       <span class="conf ${sc.confidence.level}">Confidence in this result: ${sc.confidence.level}</span>
       <details class="more" style="text-align:left;margin-top:16px"><summary>What makes up the score</summary>${PILLARS.map(pl => `<div class="pl"><div class="pn"><span>${esc(pl.label)}<small>${esc(pl.hint)}</small></span><b>${sc.pillars[pl.id]}</b></div>${pillarBar(sc.pillars[pl.id])}</div>`).join('')}
@@ -50,8 +49,10 @@ function partA() {
     <div class="routes">${route('Local banks', 'bank', 'Instalment')}${route('Toyota Capital', 'toyota', ap.ezInstalment ? 'Initial instalment' : 'Instalment')}</div>
     <div class="advice"><div class="eyebrow">Recommended route</div><p>${esc(R.advice)}</p></div>
     <div class="card"><h2>Debt service ratio</h2><p class="sub">Existing ${rm(ap.existing)} + new instalment against recognised income of ${rm(ap.income)}.</p>
-      ${mrow('Local banks', ap.bank.dsr, zb)}${mrow(ap.ezInstalment ? 'Toyota Capital (EZ Beli)' : 'Toyota Capital', ap.toyota.dsr, zt)}
-      <p class="hint">Green: usual comfort zone. Yellow: needs a strong profile. Red: usually declined.</p></div>`;
+      ${mrow('Conservative banks', `Maybank, Public Bank, CIMB · high commitment above ${c.consHighDsr}%`, ap.bank.dsr, zn(c.consComfortDsr, c.consMaxDsr))}
+      ${mrow('Flexible banks', `RHB, AmBank, Hong Leong · high commitment above ${c.bankHighDsr}%`, ap.bank.dsr, zn(c.bankComfortDsr, c.bankMaxDsr))}
+      ${mrow(ap.ezInstalment ? 'Toyota Capital (EZ Beli)' : 'Toyota Capital', `High commitment above ${c.tcHighDsr}% · up to ${c.tcCaseDsr}% case by case`, ap.toyota.dsr, zn(c.tcDsr, c.tcMaxDsr))}
+      <p class="hint">Green: healthy. Yellow: needs a strong profile, and above the high commitment mark it counts as high commitment. Red: usually declined.</p></div>`;
 }
 function partB() {
   const ap = R.approval, ins = insights(S.profile, ap, env.cfg);
@@ -70,12 +71,29 @@ function whatIfHtml() {
   return `<h2>Try different numbers</h2><p class="sub">Move the deposit or the tenure and watch the result change.</p>
     <div class="wi"><span>Deposit</span><b id="wiDep"></b></div><input type="range" id="wiRange" min="0" max="${max}" step="500" value="${Math.min(S.loan.deposit, max)}" aria-label="Deposit">
     <div class="hint" id="wiNote" style="margin-bottom:14px"></div>
+    <div class="dep3" id="wiHelp"></div>
     <div class="fld"><span class="lbl">Tenure (years)</span><div class="seg" id="wiSeg">${yrs}</div></div>
     <label class="sw"><div><b>Toyota Capital EZ Beli</b><small>9 years, lower initial instalment</small></div><span class="tg"><input type="checkbox" id="wiEz" ${S.loan.ez ? 'checked' : ''}><i></i></span></label>
     <button class="btn ghost sm" id="wiReset" style="margin-top:8px">Back to the original setup</button>`;
 }
+/* How a higher deposit helps: smaller loan (less lender risk), lower instalment and DSR, better terms. Compared with the original setup when it is the same car. */
+function helpHtml() {
+  const q = R.approval, b = S.baseLoan && S.baseLoan.loan;
+  let base = null;
+  if (b && b.price === S.loan.price) base = approval(S.profile, { price: b.price, deposit: b.deposit, years: b.years, ez: b.ez, rate: b.rate != null && b.rate > 0 ? b.rate : undefined }, env.cfg);
+  const e = depositEffect(q, base), v = e.vs, t = q.terms;
+  const dsr = d => (d > 900 ? 'n/a' : d.toFixed(0) + '%');
+  const row = (n, title, big, small) => `<div class="d3"><i>${n}</i><div><b>${title}<span>${big}</span></b><small>${small}</small></div></div>`;
+  const loanSub = `Borrowing less lowers the lender's risk and the loan-to-value (LTV).${v && Math.abs(v.loan) >= 1 ? ` ${rm(Math.abs(v.loan))} ${v.loan > 0 ? 'less' : 'more'} than the original setup.` : ''}`;
+  const instSub = (v && Math.abs(v.inst) >= 1 ? `${v.inst > 0 ? 'Saves' : 'Costs'} ${rm(Math.abs(v.inst))} a month against the original setup. DSR ${dsr(base.bank.dsr)} → ${dsr(q.bank.dsr)} for banks. ` : `DSR ${dsr(q.bank.dsr)} for banks. `)
+    + `Every extra ${rm(e.step)} of deposit saves about ${rm(e.perStep)} a month${e.dsrPerStep != null ? ` (${e.dsrPerStep.toFixed(1)} points of DSR)` : ''}.`;
+  const termsSub = `${t.note}${t.monthlySaving >= 1 && t.tier !== 'weak' ? ` If the lender takes ${t.relief}% off the flat rate, that saves about ${rm(t.monthlySaving)} a month (${rm(t.totalSaving)} over the loan). It is not guaranteed: ask for it.` : ''}`;
+  const gain = v && (v.bank !== 0 || v.toyota !== 0) ? `<div class="d3g ${v.bank >= 0 && v.toyota >= 0 ? 'up' : ''}">Chance against the original setup: banks ${base.bank.prob}% → ${q.bank.prob}% · Toyota Capital ${base.toyota.prob}% → ${q.toyota.prob}%</div>` : '';
+  return `<div class="dh">How a higher deposit helps</div>${row(1, 'Smaller loan', `${rm(q.principal)} · ${q.margin.toFixed(0)}% of the price`, loanSub)}${row(2, 'Lower instalment', `${rm(q.standardInstalment)} a month`, instSub)}${row(3, 'Better terms', esc(t.label), esc(termsSub))}${gain}`;
+}
 function updateWi() {
   const dep = document.getElementById('wiDep'); if (!dep) return;
+  const hp = document.getElementById('wiHelp'); if (hp) hp.innerHTML = helpHtml();
   dep.textContent = rm(S.loan.deposit);
   const q = R.approval, pc = S.loan.price > 0 ? (S.loan.deposit / S.loan.price) * 100 : 0;
   document.getElementById('wiNote').textContent = `${pc.toFixed(0)}% of the price · loan ${rm(q.principal)} · instalment ${rm(q.standardInstalment)} a month${q.ezInstalment ? `, EZ Beli initial ${rm(q.ezInstalment)}` : ''}`;

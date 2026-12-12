@@ -60,9 +60,8 @@ function page2(ctx) {
   const incomeRows = se
     ? [row('Average monthly money in (statements)', rm(p.se.avgInflows)), p.se.declaredNet > 0 ? row('Declared net business income', rm(p.se.declaredNet)) : row(`Recognised at ${cfg.seRecognition}% of money in`, rm(p.se.avgInflows * cfg.seRecognition / 100))]
     : [row('Basic salary', rm(i.basic)), row('Fixed allowances', rm(i.fixed)), row(`Overtime, commission, bonus (average, ${cfg.varRecognition}% counted)`, rm(i.variable * cfg.varRecognition / 100)), row('Less statutory deductions (EPF, SOCSO, EIS, tax)', '-' + rm(i.statutory))];
-  const zonesB = [{ to: cfg.bankComfortDsr, color: '#34c759' }, { to: cfg.bankMaxDsr, color: '#ffcc00' }, { to: 90, color: '#ff3b30' }];
-  const zonesT = [{ to: cfg.tcDsr, color: '#34c759' }, { to: cfg.tcMaxDsr, color: '#ffcc00' }, { to: 90, color: '#ff3b30' }];
-  const mk = (dsr, z, name) => `<div class="mrow"><div class="ml"><b>${esc(name)}</b><span>${dsr > 900 ? 'n/a' : dsr.toFixed(0) + '%'}</span></div>${dsrMeter(Math.min(dsr, 90), z, [{ at: z[0].to, text: z[0].to + '%' }, { at: z[1].to, text: z[1].to + '%' }])}</div>`;
+  const zn = (a, b) => [{ to: a, color: '#34c759' }, { to: b, color: '#ffcc00' }, { to: 90, color: '#ff3b30' }];
+  const mk = (dsr, z, name, sub) => `<div class="mrow"><div class="ml"><b>${esc(name)}<small>${esc(sub)}</small></b><span>${dsr > 900 ? 'n/a' : dsr.toFixed(0) + '%'}</span></div>${dsrMeter(Math.min(dsr, 90), z, [{ at: z[0].to, text: z[0].to + '%' }, { at: z[1].to, text: z[1].to + '%' }])}</div>`;
   const doc = (label, ok, detail) => `<div class="doc ${ok ? 'ok' : 'no'}"><i>${ok ? '✓' : '–'}</i><div><b>${label}</b><span>${esc(detail)}</span></div></div>`;
   const flags = ap.flags.length ? ap.flags.map(f => `<li>${esc(f)}</li>`).join('') : '<li class="none">No red flags found in the documents supplied</li>';
   return `<section class="sheet" data-page="2">${head(ctx)}
@@ -78,8 +77,8 @@ function page2(ctx) {
         ${row('<b>Total commitments after the loan</b>', '<b>' + rm(ap.existing + ap.standardInstalment) + '</b>', 'tot')}</table></div>
     </div>
     <h2>Debt service ratio (DSR) against lender limits</h2>
-    <div class="meters">${mk(ap.bank.dsr, zonesB, 'Local banks')}${mk(ap.toyota.dsr, zonesT, ap.ezInstalment ? 'Toyota Capital (EZ Beli)' : 'Toyota Capital')}</div>
-    <p class="note">Green is the usual comfort zone, yellow needs a strong profile, red is usually declined. Limits used: banks ${cfg.bankComfortDsr}% / ${cfg.bankMaxDsr}%, Toyota Capital ${cfg.tcDsr}% / ${cfg.tcMaxDsr}%.</p>
+    <div class="meters">${mk(ap.bank.dsr, zn(cfg.consComfortDsr, cfg.consMaxDsr), 'Conservative banks', `Maybank, Public Bank, CIMB · high commitment above ${cfg.consHighDsr}%`)}${mk(ap.bank.dsr, zn(cfg.bankComfortDsr, cfg.bankMaxDsr), 'Flexible banks', `RHB, AmBank, Hong Leong · high commitment above ${cfg.bankHighDsr}%`)}${mk(ap.toyota.dsr, zn(cfg.tcDsr, cfg.tcMaxDsr), ap.ezInstalment ? 'Toyota Capital (EZ Beli)' : 'Toyota Capital', `High commitment above ${cfg.tcHighDsr}% · up to ${cfg.tcCaseDsr}% case by case`)}</div>
+    <p class="note">Green is healthy, yellow needs a strong profile, red is usually declined. A bigger deposit makes the loan smaller, lowers the instalment and DSR, and gives a stronger case for a better rate.</p>
     <h2>Cash position</h2>
     <div class="stats four">
       <div class="st"><label>Average balance</label><b>${p.bank.present ? rm(p.bank.avgBalance) : 'n/a'}</b></div>

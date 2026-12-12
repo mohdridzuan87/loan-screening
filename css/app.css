@@ -231,14 +231,30 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 
 .vsoh { margin: 0 0 14px; }
 .srchw { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 2px 0 10px; }
 .mgrp { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); margin: 14px 4px 6px; }
-.mrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; background: var(--card); border: 0; border-radius: 14px; padding: 12px 14px; margin-bottom: 6px; color: var(--text); cursor: pointer; }
-.mrow:hover { background: var(--fill); }
-.mrow .mt { flex: 1; min-width: 0; text-align: left; }
-.mrow b { display: block; font-weight: 600; font-size: 16px; text-align: left; }
-.mrow small { display: block; font-size: 13.5px; color: var(--text2); text-align: left; margin-top: 1px; }
-.mrow small.m { color: var(--text3); font-size: 12.5px; }
-.mrow svg { width: 20px; height: 20px; flex: none; color: var(--accent); }
-.mrow.on { box-shadow: inset 0 0 0 2px var(--accent); }
+.prow { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; background: var(--card); border: 0; border-radius: 14px; padding: 12px 14px; margin-bottom: 6px; color: var(--text); cursor: pointer; }
+.prow:hover { background: var(--fill); }
+.prow .mt { flex: 1; min-width: 0; text-align: left; }
+.prow b { display: block; font-weight: 600; font-size: 16px; text-align: left; }
+.prow small { display: block; font-size: 13.5px; color: var(--text2); text-align: left; margin-top: 1px; }
+.prow small.m { color: var(--text3); font-size: 12.5px; }
+.prow svg { width: 20px; height: 20px; flex: none; color: var(--accent); }
+.prow.on { box-shadow: inset 0 0 0 2px var(--accent); }
+/* bank groups inside the Local banks card, and the DSR meter sub-lines */
+.route .bts { margin-top: 12px; padding-top: 10px; border-top: .5px solid var(--line); display: grid; gap: 8px; }
+.route .bts > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 14px; }
+.route .bts small, .ml small { display: block; font-size: 12px; font-weight: 400; color: var(--text3); }
+.route .bts b { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ml { align-items: flex-start; gap: 10px; } .ml > span:first-child { min-width: 0; }
+/* what-if: how a higher deposit helps */
+.dep3 { background: var(--fill); border-radius: 16px; padding: 14px; margin: 0 0 16px; }
+.dep3 .dh { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); margin-bottom: 10px; }
+.dep3 .d3 { display: flex; gap: 12px; padding: 10px 0; border-top: .5px solid var(--line); } .dep3 .dh + .d3 { border-top: 0; padding-top: 0; }
+.dep3 .d3 > i { width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; font-style: normal; font-weight: 700; font-size: 13px; display: grid; place-items: center; flex: none; margin-top: 1px; }
+.dep3 .d3 > div { min-width: 0; flex: 1; }
+.dep3 .d3 b { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; font-weight: 600; font-size: 15.5px; }
+.dep3 .d3 b span { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+.dep3 .d3 small { display: block; font-size: 13.5px; color: var(--text2); line-height: 1.4; margin-top: 2px; }
+.dep3 .d3g { margin-top: 4px; padding-top: 10px; border-top: .5px solid var(--line); font-size: 13.5px; font-weight: 600; color: var(--text2); } .dep3 .d3g.up { color: var(--good); }
 .hist { display: flex; gap: 12px; align-items: center; background: var(--card); border-radius: 16px; padding: 14px; margin-bottom: 8px; width: 100%; text-align: left; border: 0; }
 .hist .hs { width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 16px; color: #fff; flex: none; }
 .hist .hm { flex: 1; min-width: 0; } .hist .hm b { display: block; font-weight: 600; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hist .hm span { font-size: 13.5px; color: var(--text2); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -43,12 +43,20 @@ export function openHistory() {
 /* ---------------- settings ---------------- */
 const RULES = [
   ['rate', 'Flat rate % per year', '%', 'Used for the instalment in every screening unless changed on the loan screen.'],
-  ['bankComfortDsr', 'Banks: comfortable DSR', '%', 'At or below this, with clean conduct, banks are rated High.'],
-  ['bankMaxDsr', 'Banks: highest DSR', '%', 'Above this, banks are rated low.'],
-  ['tcDsr', 'Toyota Capital: standard DSR', '%', ''],
-  ['tcMaxDsr', 'Toyota Capital: highest DSR', '%', 'Allowed with a healthy bank balance or a guarantor.'],
+  ['consComfortDsr', 'Conservative banks: healthy DSR', '%', 'Maybank, Public Bank, CIMB. Below this, with clean conduct, they are rated High.'],
+  ['consHighDsr', 'Conservative banks: high commitment above', '%', 'Needs a strong profile above this.'],
+  ['consMaxDsr', 'Conservative banks: highest DSR', '%', 'Above this, they are rated low.'],
+  ['bankComfortDsr', 'Flexible banks: healthy DSR', '%', 'RHB, AmBank, Hong Leong. Below this, with clean conduct, they are rated High.'],
+  ['bankHighDsr', 'Flexible banks: high commitment above', '%', 'Needs a strong profile above this.'],
+  ['bankMaxDsr', 'Flexible banks: highest DSR', '%', 'Above this, they are rated low.'],
+  ['tcDsr', 'Toyota Capital: healthy DSR', '%', 'Below this, with clean conduct, it is rated High.'],
+  ['tcHighDsr', 'Toyota Capital: high commitment above', '%', 'Needs a strong profile above this.'],
+  ['tcMaxDsr', 'Toyota Capital: usual highest DSR', '%', 'Allowed with a healthy bank balance or a guarantor.'],
+  ['tcCaseDsr', 'Toyota Capital: case by case up to', '%', 'Above the usual highest, only with a strong profile. Above this it is rated very low.'],
   ['ezReduction', 'EZ Beli instalment cut', '%', 'Initial instalment compared with the 9-year instalment.'],
-  ['marginMax', 'Usual bank margin of financing', '%', 'Loan above this share of the price lowers the bank result.'],
+  ['marginMax', 'Usual bank margin of financing', '%', 'Loan above this share of the price lowers the result. Below it, a smaller loan raises the result a little.'],
+  ['ltvBonusMax', 'Smaller loan bonus (most)', 'pts', 'Approval points added when the loan is 30 points or more below the usual margin: less risk for the lender.'],
+  ['rateRelief', 'Better rate example', '%', 'Flat rate a lender may take off a smaller loan. Only used for the example saving, never counted as a promise.'],
   ['varRecognition', 'Overtime, commission, bonus counted', '%', ''],
   ['seRecognition', 'Self-employed: share of money in counted', '%', ''],
   ['targetProb', 'Target for "approved with confidence"', '%', 'The recommendations aim for this.']
@@ -108,8 +116,8 @@ export function openModelPicker() {
   const draw = () => {
     const t = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const row = (n, p) => { const on = S.model.name === n, rb = rebateFor(n);
-      return `<button type="button" class="mrow ${on ? 'on' : ''}" data-n="${esc(n)}"><span class="mt"><b>${esc(n)}</b><small>${rm(p)}${rb > 0 ? ' · rebate ' + rm(rb) : ''}</small></span>${on ? TICK : ''}</button>`; };
-    let html = t.length ? '' : `<button type="button" class="mrow ${S.model.name ? '' : 'on'}" data-n=""><span class="mt"><b>Custom price</b><small>Not from the price list. Type the price yourself.</small></span>${S.model.name ? '' : TICK}</button>`;
+      return `<button type="button" class="prow ${on ? 'on' : ''}" data-n="${esc(n)}"><span class="mt"><b>${esc(n)}</b><small>${rm(p)}${rb > 0 ? ' · rebate ' + rm(rb) : ''}</small></span>${on ? TICK : ''}</button>`; };
+    let html = t.length ? '' : `<button type="button" class="prow ${S.model.name ? '' : 'on'}" data-n=""><span class="mt"><b>Custom price</b><small>Not from the price list. Type the price yourself.</small></span>${S.model.name ? '' : TICK}</button>`;
     for (const [f, items] of groups) {
       const rows = items.filter(([n]) => t.every(w => (f + ' ' + n).toLowerCase().includes(w)));
       if (rows.length) html += `<div class="mgrp">${esc(f)}</div>` + rows.map(([n, p]) => row(n, p)).join('');
@@ -118,8 +126,8 @@ export function openModelPicker() {
   };
   draw();
   q.addEventListener('input', draw);
-  list.addEventListener('click', e => { const b = e.target.closest('.mrow'); if (!b) return; Steps.pickModel(b.dataset.n); sh.close(); });
-  const on = list.querySelector('.mrow.on'); if (on && S.model.name) on.scrollIntoView({ block: 'center' });
+  list.addEventListener('click', e => { const b = e.target.closest('.prow'); if (!b) return; Steps.pickModel(b.dataset.n); sh.close(); });
+  const on = list.querySelector('.prow.on'); if (on && S.model.name) on.scrollIntoView({ block: 'center' });
 }
 
 /* ---------------- VSO order: fill the customer name and the car variant ---------------- */
@@ -133,7 +141,7 @@ export function openVso() {
     const rows = all.filter(o => { const d = o.data; const hay = [d.name, d.model_desc, d.colour_desc, d.orderno].join(' ').toLowerCase(); return words.every(w => hay.includes(w)); });
     const search = all.length > 5 ? `<div class="srchw"><input class="in srch" type="search" value="${esc(t)}" placeholder="Search name, model or order no." autocomplete="off" aria-label="Search VSO orders"></div>` : '';
     const body = rows.length ? rows.map(o => { const d = o.data;
-      return `<button type="button" class="mrow vrow" data-id="${esc(o.id)}"><span class="mt"><b>${esc(niceName(d.name) || 'No name yet')}</b><small>${esc(d.model_desc || 'No model yet')}${d.colour_desc ? ' · ' + esc(d.colour_desc) : ''}</small><small class="m">${esc([d.orderno, vsoDate(d.date)].filter(Boolean).join(' · '))}</small></span></button>`; }).join('')
+      return `<button type="button" class="prow vrow" data-id="${esc(o.id)}"><span class="mt"><b>${esc(niceName(d.name) || 'No name yet')}</b><small>${esc(d.model_desc || 'No model yet')}${d.colour_desc ? ' · ' + esc(d.colour_desc) : ''}</small><small class="m">${esc([d.orderno, vsoDate(d.date)].filter(Boolean).join(' · '))}</small></span></button>`; }).join('')
       : `<p class="empty">${all.length ? 'No order matches that.' : 'No VSO orders found yet.<br>Create one in VSO Order, then come back.' + (window.Drive && Drive.connected() ? '' : '<br>Orders made on another phone show here once you sign in to Google Drive in Settings.')}</p>`;
     sh.body.innerHTML = search + body + (note ? `<p class="fine">${esc(note)}</p>` : '');
     const q = sh.body.querySelector('.srch'); if (q && t) { q.focus(); q.setSelectionRange(t.length, t.length); }

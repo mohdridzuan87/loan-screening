@@ -8,7 +8,13 @@ const jget = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); re
 const jset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
 
 export const DEFAULT_SETTINGS = { ...DEFAULT_CFG, driveReports: false };
-export const loadSettings = () => ({ ...DEFAULT_SETTINGS, ...jget(K_SET, {}), updatedAt: jget(K_SET, {}).updatedAt || 0 });
+/* DSR limits were revised (13 Dec 2026, conservative / flexible banks and Toyota Capital). A saved value that still equals the old default was never changed by the user, so it takes the new default. */
+const OLD_DSR_DEFAULTS = { bankMaxDsr: 65, tcDsr: 65, tcMaxDsr: 72 };
+export const loadSettings = () => {
+  const saved = { ...jget(K_SET, {}) };
+  for (const k of Object.keys(OLD_DSR_DEFAULTS)) if (+saved[k] === OLD_DSR_DEFAULTS[k]) delete saved[k];
+  return { ...DEFAULT_SETTINGS, ...saved, updatedAt: saved.updatedAt || 0 };
+};
 export function saveSettings(s) { s.updatedAt = Date.now(); jset(K_SET, s); schedule(2500); }
 export const cfgOf = s => { const c = {}; for (const k of Object.keys(DEFAULT_CFG)) c[k] = Number.isFinite(+s[k]) ? +s[k] : DEFAULT_CFG[k]; return c; };
 

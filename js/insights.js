@@ -20,9 +20,14 @@ export function insights(profile, ap, cfg) {
 
   // debt service
   if (ap.income > 0) {
-    if (nBank.dsr <= cfg.bankComfortDsr) good.push(`DSR ${nBank.dsr.toFixed(0)}% is inside the bank comfort zone (up to ${cfg.bankComfortDsr}%)`);
-    else if (nBank.dsr <= cfg.bankMaxDsr) bad.push(`DSR ${nBank.dsr.toFixed(0)}% is above the bank comfort zone of ${cfg.bankComfortDsr}%`);
-    else bad.push(`DSR ${nBank.dsr.toFixed(0)}% is above what most banks accept (${cfg.bankMaxDsr}%)`);
+    const d = nBank.dsr, ds = d.toFixed(0) + '%';
+    if (d <= cfg.consComfortDsr) good.push(`DSR ${ds} is healthy for every lender (below ${cfg.consComfortDsr}%)`);
+    else if (d <= cfg.bankComfortDsr) good.push(`DSR ${ds} is healthy for most banks (below ${cfg.bankComfortDsr}%); conservative banks prefer below ${cfg.consComfortDsr}%`);
+    else if (d <= cfg.tcDsr) bad.push(`DSR ${ds} is above the bank comfort zone of ${cfg.bankComfortDsr}%; Toyota Capital still sees it as healthy (below ${cfg.tcDsr}%)`);
+    else if (d <= cfg.bankHighDsr) bad.push(`DSR ${ds} is high commitment for conservative banks (above ${cfg.consHighDsr}%); flexible banks and Toyota Capital may still approve`);
+    else if (d <= cfg.bankMaxDsr) bad.push(`DSR ${ds} is high commitment for most banks (above ${cfg.bankHighDsr}%); flexible banks (up to ${cfg.bankMaxDsr}%) and Toyota Capital are the realistic routes`);
+    else if (d <= cfg.tcMaxDsr) bad.push(`DSR ${ds} is above every bank limit (${cfg.bankMaxDsr}%); only Toyota Capital may approve it (up to ${cfg.tcMaxDsr}%, case by case)`);
+    else bad.push(`DSR ${ds} is above what even Toyota Capital accepts (${cfg.tcCaseDsr}% at the very most, case by case)`);
   } else bad.push('No usable income was found');
   if (bestDsr > 0 && ap.income > 0) {
     const left = Math.min(nBank.ndi, nTc.ndi);
@@ -46,6 +51,8 @@ export function insights(profile, ap, cfg) {
   else if (!p.confirmed) bad.push('Not yet a confirmed staff (probation or contract)');
   else if (p.tenureMonths < 12) bad.push('Less than 12 months with the current employer');
 
+  // a bigger deposit: smaller loan (less lender risk), lower instalment, better terms to ask for
+  if (ap.price > 0 && ap.margin <= cfg.marginMax - 10) good.push(`Deposit of ${rm(ap.deposit)} keeps the loan at ${ap.margin.toFixed(0)}% of the price: less risk for the lender, and a stronger case to ask for a better rate`);
   if (ap.margin > cfg.marginMax) bad.push(`Loan is ${ap.margin.toFixed(0)}% of the price, above the usual ${cfg.marginMax}% margin`);
   if (!p.credit.verified) bad.push('No credit report seen yet, so the result is less certain');
   return { good: good.slice(0, 5), bad: bad.slice(0, 5) };
