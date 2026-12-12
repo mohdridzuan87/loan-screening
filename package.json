@@ -1,0 +1,17 @@
+{
+  "name": "loan-screening",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Loan Screening: free, on-device car loan pre-screening for Toyota sales advisors (no API key).",
+  "type": "module",
+  "scripts": {
+    "test": "node tests/scoring.test.mjs && node tests/parse.test.mjs",
+    "samples": "node scripts/make-samples.mjs",
+    "serve": "node serve.cjs",
+    "refresh": "node scripts/refresh-data.mjs"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "pdf-lib": "^1.17.1"
+  }
+}

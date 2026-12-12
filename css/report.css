@@ -1,0 +1,87 @@
+/* The report sheets: A4 at 96 dpi (794 x 1123). Always light, like paper. Shared by the preview, the PDF export and printing. */
+.sheet { width: 794px; height: 1123px; box-sizing: border-box; padding: 38px 46px 50px; background: #fff; color: #1d1d1f; position: relative; overflow: hidden; font: 12.5px/1.42 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; letter-spacing: -.005em; text-align: left; }
+.sheet *, .sheet *::before, .sheet *::after { box-sizing: border-box; }
+.sheet h1, .sheet h2, .sheet h3, .sheet p, .sheet ul, .sheet ol { margin: 0; padding: 0; }
+.sheet .rh { display: flex; justify-content: space-between; align-items: center; padding-bottom: 11px; border-bottom: 1px solid #e5e5ea; margin-bottom: 16px; }
+.sheet .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; letter-spacing: -.01em; }
+.sheet .logo { width: 20px; height: 20px; border-radius: 6px; background: linear-gradient(145deg, #5ac8fa, #0a60d6); display: inline-block; }
+.sheet .meta { color: #6e6e73; font-size: 11px; }
+.sheet .rt h1 { font-size: 30px; letter-spacing: -.035em; line-height: 1.1; font-weight: 700; }
+.sheet .rt p { color: #6e6e73; font-size: 13px; margin: 4px 0 14px; }
+.sheet h2 { font-size: 13px; font-weight: 700; letter-spacing: -.01em; margin: 14px 0 7px; text-transform: none; }
+.sheet h3 { font-size: 12.5px; font-weight: 700; margin-bottom: 6px; } .sheet h3.g { color: #1f9d55; } .sheet h3.w { color: #c76a00; }
+.sheet .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.sheet .stats.four { grid-template-columns: repeat(4, 1fr); }
+.sheet .st { background: #f5f5f7; border-radius: 12px; padding: 9px 11px; min-width: 0; }
+.sheet .st.wide { grid-column: span 2; }
+.sheet .st label { display: block; font-size: 9.5px; text-transform: uppercase; letter-spacing: .05em; color: #6e6e73; font-weight: 600; }
+.sheet .st b { display: block; font-size: 15px; letter-spacing: -.015em; font-weight: 700; margin-top: 1px; }
+.sheet .st small { display: block; color: #86868b; font-size: 10.5px; }
+.sheet .vrow { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+.sheet .vcard { border-radius: 16px; padding: 14px 16px; background: #f5f5f7; border: 1.5px solid transparent; }
+.sheet .vcard.good { background: #eaf8ef; border-color: rgba(31, 157, 85, .35); } .sheet .vcard.mid { background: #fff7de; border-color: rgba(217, 154, 0, .35); }
+.sheet .vcard.warn { background: #fff0dd; border-color: rgba(224, 123, 0, .35); } .sheet .vcard.bad { background: #ffeceb; border-color: rgba(217, 45, 32, .3); }
+.sheet .vt { font-size: 12px; font-weight: 700; color: #3a3a3c; }
+.sheet .vp { font-size: 52px; line-height: 1; font-weight: 700; letter-spacing: -.05em; margin: 4px 0 0; } .sheet .vp span { font-size: 24px; letter-spacing: 0; font-weight: 600; }
+.sheet .vw { font-size: 14px; font-weight: 700; margin: 2px 0 8px; }
+.sheet .vr { font-size: 11.5px; color: #48484a; margin-top: 8px; min-height: 31px; line-height: 1.35; }
+.sheet .vs { display: flex; justify-content: space-between; gap: 6px; border-top: 1px solid rgba(0, 0, 0, .08); margin-top: 8px; padding-top: 8px; font-size: 10.5px; color: #6e6e73; }
+.sheet .vs b { display: block; font-size: 12.5px; color: #1d1d1f; }
+.sheet .pbar { height: 8px; border-radius: 8px; background: rgba(120, 120, 128, .2); position: relative; overflow: hidden; }
+.sheet .pbar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 8px; } .sheet .pbar b { position: absolute; top: 0; bottom: 0; width: 1.5px; background: #fff; }
+.sheet .advice { background: #0071e3; color: #fff; border-radius: 14px; padding: 11px 16px; margin: 12px 0 0; }
+.sheet .advice label { display: block; font-size: 9.5px; text-transform: uppercase; letter-spacing: .06em; opacity: .8; font-weight: 600; }
+.sheet .advice p { font-size: 15px; font-weight: 600; letter-spacing: -.015em; line-height: 1.3; margin-top: 1px; }
+.sheet .scorerow { display: grid; grid-template-columns: 250px 1fr; gap: 16px; margin-top: 14px; align-items: start; }
+.sheet .gcol .gauge { width: 100%; display: block; } .sheet .gnote { text-align: center; font-size: 11px; color: #6e6e73; line-height: 1.4; margin-top: 2px; }
+.sheet .lists { display: grid; gap: 10px; }
+.sheet ul { list-style: none; }
+.sheet .ticks li, .sheet .crosses li { position: relative; padding: 0 0 4px 17px; font-size: 11.8px; line-height: 1.35; }
+.sheet .ticks li::before { content: "✓"; position: absolute; left: 0; color: #1f9d55; font-weight: 700; }
+.sheet .crosses li::before { content: "!"; position: absolute; left: 4px; color: #c76a00; font-weight: 700; }
+.sheet li.none { color: #86868b; } .sheet li.none::before { content: ""; }
+.sheet .two { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.sheet .tb { width: 100%; border-collapse: collapse; font-size: 11.8px; }
+.sheet .tb td { padding: 5px 0; border-bottom: 1px solid #ececf0; vertical-align: top; } .sheet .tb td:last-child { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; padding-left: 8px; }
+.sheet .tb tr.tot td { border-bottom: 1.5px solid #c7c7cc; background: #fafafc; }
+.sheet .meters { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.sheet .mrow .ml { display: flex; justify-content: space-between; font-size: 12px; } .sheet .mrow .ml span { font-weight: 700; }
+.sheet .meter { position: relative; padding-bottom: 17px; margin-top: 6px; } .sheet .meter .zones { display: flex; height: 9px; border-radius: 9px; overflow: hidden; gap: 2px; } .sheet .meter .zones i { display: block; height: 100%; }
+.sheet .meter em { position: absolute; top: -4px; width: 0; } .sheet .meter em u { position: absolute; left: -8px; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 3.5px solid #1d1d1f; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+.sheet .meter .ticks { position: absolute; left: 0; right: 0; top: 14px; height: 12px; } .sheet .meter .ticks span { position: absolute; transform: translateX(-50%); font-size: 9.5px; color: #86868b; }
+.sheet .note { display: block; padding: 0; background: none; border-radius: 0; font-size: 10.5px; color: #86868b; margin: 4px 0 0; line-height: 1.4; }
+.sheet .docs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sheet .doc { display: flex; gap: 10px; align-items: center; background: #f5f5f7; border-radius: 12px; padding: 8px 11px; }
+.sheet .doc i { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 12px; color: #fff; background: #c7c7cc; flex: none; } .sheet .doc.ok i { background: #1f9d55; } .sheet .doc.no i { background: #ff9500; }
+.sheet .doc b { display: block; font-size: 12px; } .sheet .doc span { font-size: 10.8px; color: #6e6e73; }
+.sheet .scoreblock { display: grid; grid-template-columns: 270px 1fr; gap: 22px; align-items: center; margin-top: 2px; }
+.sheet .scoreblock h2 { margin-top: 0; }
+.sheet .pl { margin-bottom: 7px; } .sheet .pn { display: flex; justify-content: space-between; font-size: 11.8px; margin-bottom: 3px; } .sheet .pn b { font-variant-numeric: tabular-nums; }
+.sheet .hbar { height: 7px; border-radius: 7px; background: rgba(120, 120, 128, .18); overflow: hidden; } .sheet .hbar i { display: block; height: 100%; border-radius: 7px; }
+.sheet .bandscale { position: relative; margin: 8px 0 14px; } .sheet .bandscale .bands { display: flex; height: 8px; border-radius: 8px; overflow: hidden; gap: 1px; } .sheet .bandscale .bands i { display: block; position: relative; height: 100%; }
+.sheet .bandscale .bands span { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); font-size: 8px; color: #86868b; white-space: nowrap; font-style: normal; }
+.sheet .bandscale em { position: absolute; top: -3px; width: 4px; height: 14px; margin-left: -2px; border-radius: 3px; background: #1d1d1f; }
+.sheet .apprrow { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; background: #f5f5f7; border-radius: 14px; padding: 11px 16px; margin-top: 12px; }
+.sheet .apprrow label { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: #6e6e73; font-weight: 600; }
+.sheet .apprrow b { font-size: 24px; letter-spacing: -.03em; margin-right: 8px; } .sheet .apprrow span { font-size: 12px; font-weight: 600; } .sheet .apprrow .pbar { margin: 4px 0; }
+.sheet .actions { list-style: none; counter-reset: a; }
+.sheet .actions li { display: flex; gap: 11px; padding: 7px 0; border-bottom: 1px solid #ececf0; }
+.sheet .actions li:last-child { border-bottom: 0; }
+.sheet .actions i { width: 22px; height: 22px; border-radius: 50%; background: #0071e3; color: #fff; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 12px; flex: none; margin-top: 1px; }
+.sheet .actions b { display: block; font-size: 12.8px; letter-spacing: -.01em; } .sheet .actions span { display: block; font-size: 11.2px; color: #48484a; line-height: 1.35; margin-top: 1px; }
+.sheet .chips { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+.sheet .chip { border: 0; font-size: 10.5px; font-weight: 700; padding: 1px 8px; border-radius: 99px; background: #eaf8ef; color: #1f9d55; } .sheet .chip.down { background: #ffeceb; color: #d92d20; }
+.sheet .bring { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+.sheet .bring li { position: relative; padding: 0 0 3px 16px; font-size: 11.2px; line-height: 1.35; } .sheet .bring li::before { content: "☐"; position: absolute; left: 0; color: #86868b; }
+.sheet .disc { font-size: 9.8px; color: #86868b; line-height: 1.4; margin-top: 8px; }
+.sheet .rf { position: absolute; left: 46px; right: 46px; bottom: 20px; display: flex; justify-content: space-between; gap: 20px; font-size: 9.5px; color: #86868b; border-top: 1px solid #e5e5ea; padding-top: 7px; }
+
+@media print {
+  @page { size: A4; margin: 0; }
+  html, body { background: #fff !important; }
+  body > *:not(#printRoot) { display: none !important; }
+  #printRoot { display: block !important; }
+  #printRoot .sheet { page-break-after: always; break-after: page; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #printRoot .sheet:last-child { page-break-after: auto; break-after: auto; }
+}
+#printRoot { display: none; }

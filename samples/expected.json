@@ -1,0 +1,47 @@
+{
+ "slips": [
+  {
+   "m": "SEPTEMBER 2026",
+   "ot": 380,
+   "basic": 3800,
+   "transport": 200,
+   "gross": 4380,
+   "epf": 459.8,
+   "socso": 19.75,
+   "eis": 7.9,
+   "pcb": 45,
+   "angkasa": 350,
+   "ded": 882.45,
+   "net": 3497.55
+  },
+  {
+   "m": "OCTOBER 2026",
+   "ot": 520,
+   "basic": 3800,
+   "transport": 200,
+   "gross": 4520,
+   "epf": 475.2,
+   "socso": 19.75,
+   "eis": 7.9,
+   "pcb": 45,
+   "angkasa": 350,
+   "ded": 897.8499999999999,
+   "net": 3622.15
+  },
+  {
+   "m": "NOVEMBER 2026",
+   "ot": 450,
+   "basic": 3800,
+   "transport": 200,
+   "gross": 4450,
+   "epf": 467.5,
+   "socso": 19.75,
+   "eis": 7.9,
+   "pcb": 45,
+   "angkasa": 350,
+   "ded": 890.15,
+   "net": 3559.85
+  }
+ ],
+ "note": "Ground truth for tests: payslips Sep-Nov 2026, statement salary credits equal net pay."
+}

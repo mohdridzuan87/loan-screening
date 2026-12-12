@@ -1,0 +1,46 @@
+# Loan Screening
+
+Free car loan pre-screening for Toyota sales advisors. Pick the model, key in the deposit and tenure, add the customer's payslips, bank statements, credit report and bank reference (several files, or one combined PDF), and get:
+
+- an estimated credit score from 300 to 850, using the CTOS score bands;
+- the chance of approval for **local banks** and for **Toyota Capital**;
+- the next actions to get the loan approved, with the effect of each one;
+- a **3-page report** (PDF) for the customer. The last page has the scoring and the next actions.
+
+Live: <https://mohdridzuan87.github.io/loan-screening/>. It also runs inside SA Hub.
+
+## Private and free
+
+- No server, no API key, no sign-up. Everything is read **in the browser**: text PDFs with pdf.js, scans and photos with Tesseract OCR. The files are vendored in `vendor/`, so it also works offline after the first visit.
+- Documents are never uploaded or stored. Only the figures you confirm are saved (history on the device, and in your own Google Drive if you sign in).
+- The score is an **estimate**. It is not a CTOS, CCRIS or bank score and it is not a lender decision. The Review step lets the advisor correct every figure that was read.
+
+## Google Drive sync
+
+Same sign-in and file as SA Hub (Google client ID and token Worker are public identifiers, not secrets). History and settings sync as one JSON file, `Data Loan Screening`, in the `SA Hub Data` folder. Report PDFs can optionally be saved in `Loan Screening Reports`.
+
+## Auto-update every 3 days
+
+`.github/workflows/refresh-data.yml` runs on days 1, 4, 7, ... of each month at 21:20 UTC. It downloads the public Toyota prices and rebates published by the Toyota Loan Calculator site into `data/prices.json` and `data/rebates.json`, and writes `data/meta.json`.
+
+It only reads public JSON and only commits inside this repository, with its own `concurrency` group and a time slot no other repo uses, so it cannot overlap with or interfere with other GitHub updates. If a download fails or looks wrong, the old data is kept.
+
+## Develop
+
+```
+npm install      # dev tools only (pdf-lib for the sample documents, resvg for icons)
+npm run serve    # http://localhost:8090/
+npm test         # scoring and document-reading tests
+npm run samples  # rebuild the made-up sample documents in samples/
+npm run refresh  # fetch prices and rebates now
+```
+
+| Path | What it does |
+| --- | --- |
+| `js/scoring.js` | Score, approval chance, recommendations (DSR, NDI, flat-rate hire purchase, EZ Beli) |
+| `js/extract.js`, `js/parse.js` | Read PDFs and photos, classify pages, parse payslips, statements, credit reports |
+| `js/report.js`, `js/pdfwrite.js` | The 3-page report and the PDF writer |
+| `js/drive.js`, `js/store.js` | Google Drive sync and local storage |
+| `js/steps.js`, `js/result.js`, `js/sheets.js`, `js/app.js` | The screens |
+
+The sample documents use made-up names (SAMPLE CUSTOMER, SAMPLE BANK BERHAD). Third-party code in `vendor/` keeps its own licences.

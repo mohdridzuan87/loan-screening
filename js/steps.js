@@ -1,0 +1,225 @@
+/* Screens 1 to 3: loan setup, documents, review. Rendering is by template strings; events are delegated from #view. */
+import { S, env, hooks, modelGroups, rebateFor, syncLoan, quickLoan, saveDraftSoon, loanRate } from './state.js';
+import { esc, rm, nf, parseMoney, getPath, setPath, toast } from './util.js';
+import { readFile, closeOcr } from './extract.js';
+import { analyse, TYPES } from './parse.js';
+import { EMP } from './report.js';
+
+const nf2 = new Intl.NumberFormat('en-MY', { maximumFractionDigits: 2 });
+const show = v => (v == null || v === '' ? '' : nf2.format(v));
+const tag = ev => (!ev ? '' : ev === 'auto' ? '<b class="tag auto">Read</b>' : ev === 'check' ? '<b class="tag check">Check</b>' : '<b class="tag miss">Enter</b>');
+const money = (path, label, o = {}) => `<label class="fld"><span>${label}${tag(o.ev)}</span><div class="money"><input class="in" inputmode="decimal" autocomplete="off" data-f="${path}" data-t="money" value="${show(getPath(S, path))}" ${o.ph ? `placeholder="${o.ph}"` : ''}></div>${o.hint ? `<div class="hint">${o.hint}</div>` : ''}</label>`;
+const intf = (path, label, o = {}) => `<label class="fld"><span>${label}${tag(o.ev)}</span><div class="suffix" ${o.unit ? `data-s="${o.unit}"` : ''}><input class="in" inputmode="numeric" autocomplete="off" data-f="${path}" data-t="int" value="${show(getPath(S, path))}"></div>${o.hint ? `<div class="hint">${o.hint}</div>` : ''}</label>`;
+const tgl = (path, label, small = '', ev = '') => `<label class="sw"><div><b>${label}${tag(ev)}</b>${small ? `<small>${small}</small>` : ''}</div><span class="tg"><input type="checkbox" data-f="${path}" data-t="bool" ${getPath(S, path) ? 'checked' : ''}><i></i></span></label>`;
+const tri = (path, label, a = 'Yes', b = 'No', ev = '') => { const v = getPath(S, path); return `<div class="fld"><span class="lbl">${label}${tag(ev)}</span><div class="tri" data-tri="${path}"><button type="button" data-v="true" class="${v === true ? 'on' : ''}">${a}</button><button type="button" data-v="false" class="${v === false ? 'on' : ''}">${b}</button><button type="button" data-v="null" class="${v == null ? 'on' : ''}">Not sure</button></div></div>`; };
+
+/* ================= 1. loan setup ================= */
+export function view1() {
+  const groups = modelGroups();
+  const opts = groups.map(([f, items]) => `<optgroup label="${esc(f)}">${items.map(([n, p]) => `<option value="${esc(n)}" ${S.model.name === n ? 'selected' : ''}>${esc(n)} · ${rm(p)}</option>`).join('')}</optgroup>`).join('');
+  const emp = Object.entries(EMP).map(([k, v]) => `<label><input type="radio" name="emp" value="${k}" data-f="customer.employment" ${S.customer.employment === k ? 'checked' : ''}><span>${k === 'salaried' ? 'Salaried' : k === 'fresh_grad' ? 'Fresh grad' : 'Self-employed'}</span></label>`).join('');
+  const yrs = [3, 4, 5, 6, 7, 8, 9].map(y => `<label><input type="radio" name="yrs" value="${y}" data-f="loan.years" data-t="int" ${S.loan.years === y ? 'checked' : ''} ${S.loan.ez && y !== 9 ? 'disabled' : ''}><span>${y}</span></label>`).join('');
+  const rb = rebateFor(S.model.name);
+  return `<div class="hero"><h1>Will the loan be approved?</h1><p>Set the car and the numbers. Then add the customer's documents. The answer is ready in a minute.</p></div>
+  <div class="card"><div class="eyebrow">Customer</div>
+    <label class="fld"><span>Name <em>(optional, shown on the report)</em></span><input class="in" data-f="customer.name" autocomplete="off" value="${esc(S.customer.name)}" placeholder="e.g. Ahmad bin Ali" maxlength="60"></label>
+    <div class="fld" style="margin-bottom:0"><span class="lbl">Employment</span><div class="seg" role="radiogroup">${emp}</div></div></div>
+  <div class="card"><div class="eyebrow">Car</div>
+    <label class="fld"><span>Model and variant</span><select class="in" data-act="model"><option value="">Choose from the Toyota price list…</option>${opts}</select></label>
+    <div id="rebateRow">${rb > 0 ? rebateRowHtml(rb) : ''}</div>
+    <label class="fld" style="margin-bottom:0"><span>On-the-road price <em>(change it for a custom price)</em></span><div class="money"><input class="in" inputmode="decimal" autocomplete="off" data-f="model.price" data-t="money" value="${show(S.model.price)}" placeholder="0"></div>
+      <div class="hint" id="priceHint">${priceHint()}</div></label></div>
+  <div class="card"><div class="eyebrow">Deposit and tenure</div>
+    <label class="fld"><span>Deposit</span><div class="money"><input class="in" id="depIn" inputmode="decimal" autocomplete="off" data-f="loan.deposit" data-t="money" value="${show(S.loan.deposit)}" placeholder="0"></div></label>
+    <div class="chips" id="depChips" style="margin-bottom:16px">${[5, 10, 15, 20, 30].map(p => `<button type="button" class="chip" data-dp="${p}">${p}%</button>`).join('')}</div>
+    <div class="fld" style="margin-bottom:0"><span class="lbl">Tenure (years)</span><div class="seg" id="yrsSeg" role="radiogroup">${yrs}</div></div>
+    <details class="more" style="margin-top:16px" ${S.loan.ez || S.loan.rate ? 'open' : ''}><summary>More options</summary>
+      <label class="fld"><span>Flat rate % per year <em>(default ${env.cfg.rate}, changeable in Settings)</em></span><div class="suffix" data-s="%"><input class="in" inputmode="decimal" autocomplete="off" data-f="loan.rate" data-t="num" value="${S.loan.rate || ''}" placeholder="${env.cfg.rate}"></div></label>
+      ${tgl('loan.ez', 'Toyota Capital EZ Beli', `Lower initial instalment over 9 years (about ${env.cfg.ezReduction}% less). Banks do not offer it.`)}
+    </details></div>
+  <div class="tile" id="tile">${tileHtml()}</div>`;
+}
+const rebateRowHtml = rb => `<label class="sw" style="border-top:0;padding-top:0"><div><b>Deduct ${esc(env.rebates.month || 'this month')} rebate</b><small>${rm(rb)} for this variant. Rebates differ by region and stock, so confirm before using it.</small></div><span class="tg"><input type="checkbox" data-f="rebateOn" data-t="bool" ${S.rebateOn ? 'checked' : ''}><i></i></span></label>`;
+const priceHint = () => {
+  const rb = rebateFor(S.model.name);
+  if (S.rebateOn && rb > 0) return `Price used for the loan: <b>${rm(S.loan.price)}</b> after the ${rm(rb)} rebate.`;
+  return S.model.name && env.prices.updatedAt ? `Toyota price list, updated ${esc(env.prices.updatedAt)}.` : 'Choose a model, or type the price.';
+};
+function tileHtml() {
+  const q = quickLoan();
+  return `<div class="eyebrow">Estimated instalment</div><div class="big">${rm(q.std)}<small> / month</small></div>
+    <div class="kv"><div><span>Loan amount</span><b>${rm(q.principal)}</b></div><div><span>Margin</span><b>${q.margin.toFixed(0)}%</b></div><div><span>${q.ez != null ? 'EZ Beli initial' : 'Tenure'}</span><b>${q.ez != null ? rm(q.ez) : q.years + ' years'}</b></div></div>`;
+}
+export function updateTile() {
+  const t = document.getElementById('tile'); if (t) t.innerHTML = tileHtml();
+  const h = document.getElementById('priceHint'); if (h) h.innerHTML = priceHint();
+  const chips = document.querySelectorAll('#depChips .chip');
+  chips.forEach(c => { const pc = +c.dataset.dp; c.classList.toggle('on', S.loan.price > 0 && Math.abs(S.loan.deposit - Math.round((S.loan.price * pc) / 100 / 100) * 100) < 1); });
+}
+export function after1(path, el) {
+  if (path === 'model.price') { syncLoan(); const d = document.getElementById('depIn'); if (d && S.depAuto) d.value = show(S.loan.deposit); }
+  else if (path === 'rebateOn') { syncLoan(); const d = document.getElementById('depIn'); if (d && S.depAuto) d.value = show(S.loan.deposit); }
+  else if (path === 'loan.deposit') { S.depAuto = false; S.loan.deposit = Math.min(Math.max(0, S.loan.deposit), S.loan.price || S.loan.deposit); }
+  else if (path === 'loan.rate') { if (!(S.loan.rate > 0)) S.loan.rate = null; }
+  else if (path === 'loan.ez') {
+    if (S.loan.ez) S.loan.years = 9;
+    document.querySelectorAll('#yrsSeg input').forEach(i => { i.disabled = S.loan.ez && i.value !== '9'; i.checked = +i.value === S.loan.years; });
+  }
+  updateTile();
+}
+export function pickModel(name) {
+  S.model.name = name; S.model.price = name ? env.prices.byGrade[name] || 0 : S.model.price;
+  if (!(rebateFor(name) > 0)) S.rebateOn = false;
+  syncLoan();
+  hooks.rerender();
+}
+export function setDeposit(pc) {
+  S.depAuto = false; S.loan.deposit = Math.round((S.loan.price * pc) / 100 / 100) * 100;
+  const d = document.getElementById('depIn'); if (d) d.value = show(S.loan.deposit);
+  updateTile();
+}
+
+/* ================= 2. documents ================= */
+const iconOf = f => (/pdf$/i.test(f.name) ? 'PDF' : 'IMG');
+const size = b => (b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
+export function view2() {
+  return `<div class="hero"><h1>Add the documents</h1><p>Payslips, bank statements, CCRIS or CTOS report and bank reference. Choose several files, or one PDF that has them all.</p></div>
+  <div class="card"><label class="consent"><input type="checkbox" id="consent" ${S.consent ? 'checked' : ''}><div><p>The customer agrees that their documents are read on this device to screen the loan (PDPA).</p><small>Nothing is uploaded. Files are read in this browser and are forgotten when you close or start a new screening.</small></div></label></div>
+  <div class="drop ${S.consent ? '' : 'off'}" id="drop">
+    <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V5m0 0-4 4m4-4 4 4"/><path d="M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg></div>
+    <h3>Drop files here</h3><p>PDF, JPG or PNG. Text PDFs are read instantly. Scans and photos are read with on-device OCR, which takes a little longer.</p>
+    <div class="acts"><button class="btn" data-act="pick">Choose files</button><button class="btn sec" data-act="cam">Take a photo</button></div></div>
+  <div class="files" id="files">${filesHtml()}</div>
+  <div id="prog" hidden><div class="prog"><i id="progBar"></i></div><div class="hint" id="progTxt" role="status"></div></div>
+  <div class="linkrow"><button data-act="sample">Try the sample documents</button><button data-act="manual">Skip and enter figures by hand</button></div>
+  <p class="fine" style="margin-top:10px">Tip: use the most recent 3 months of payslips and 3 to 6 months of statements from the account that receives the salary. Include the CCRIS or CTOS report if you have it, because banks see it anyway.</p>`;
+}
+export function filesHtml() {
+  if (!S.files.length) return '';
+  return S.files.map(f => `<div class="file fade-in"><div class="fi">${iconOf(f)}</div><div class="fm"><b>${esc(f.name)}</b><span class="${f.status === 'done' ? 'ok' : f.status === 'error' ? 'er' : ''}">${f.status === 'queued' ? size(f.size) : f.status === 'reading' ? 'Reading…' : f.status === 'error' ? esc(f.msg || 'Could not read') : `${f.pages} page${f.pages === 1 ? '' : 's'} read${f.ocr ? ' with OCR' : ''}`}</span></div><button class="rm" data-rm="${f.id}" aria-label="Remove ${esc(f.name)}">×</button></div>`).join('');
+}
+export const renderFiles = () => { const el = document.getElementById('files'); if (el) el.innerHTML = filesHtml(); hooks.updateBar && hooks.updateBar(); };
+export function addFiles(list) {
+  const ok = [];
+  for (const f of list) {
+    const isPdf = /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name), isImg = /^image\//.test(f.type) || /\.(jpe?g|png|webp|bmp|gif)$/i.test(f.name);
+    if (!isPdf && !isImg) { toast(`${f.name}: use PDF, JPG or PNG`); continue; }
+    if (f.size > 30 * 1048576) { toast(`${f.name} is larger than 30 MB`); continue; }
+    if (S.files.length + ok.length >= 14) { toast('Up to 14 files at a time'); break; }
+    ok.push({ id: Math.random().toString(36).slice(2), file: f, name: f.name, size: f.size, status: 'queued', pages: 0 });
+  }
+  if (ok.length) { S.files.push(...ok); S.analysed = false; renderFiles(); }
+}
+export const removeFile = id => { S.files = S.files.filter(f => f.id !== id); S.analysed = false; renderFiles(); };
+const setProg = (fr, txt) => {
+  const p = document.getElementById('prog'), b = document.getElementById('progBar'), t = document.getElementById('progTxt');
+  if (p) p.hidden = false; if (b) b.style.width = Math.round(fr * 100) + '%'; if (t && txt != null) t.textContent = txt;
+};
+export async function loadSample() {
+  try {
+    const r = await fetch('samples/combined-sample.pdf'); if (!r.ok) throw new Error('missing');
+    const f = new File([await r.blob()], 'sample-combined.pdf', { type: 'application/pdf' });
+    S.files = []; S.consent = true; const c = document.getElementById('consent'); if (c) c.checked = true;
+    const d = document.getElementById('drop'); if (d) d.classList.remove('off');
+    addFiles([f]); toast('Sample documents added. They are made up, not a real customer.');
+  } catch (e) { toast('The sample documents could not be loaded.'); }
+}
+export async function readAll() {
+  if (S.busy || !S.files.length) return false;
+  S.busy = true; S.pages = []; hooks.updateBar && hooks.updateBar();
+  const total = S.files.length;
+  setProg(0, 'Starting…');
+  let usedOcr = false;
+  for (let i = 0; i < total; i++) {
+    const f = S.files[i]; f.status = 'reading'; renderFiles();
+    try {
+      const pages = await readFile(f.file, { status: m => setProg((i) / total, m), progress: fr => setProg((i + fr) / total) });
+      f.pages = pages.length; f.ocr = pages.some(p => p.via === 'ocr'); usedOcr ||= f.ocr; f.status = 'done'; S.pages.push(...pages);
+    } catch (e) { f.status = 'error'; f.msg = e && e.message ? e.message : 'Could not read this file'; }
+    renderFiles();
+  }
+  if (usedOcr) await closeOcr();
+  S.busy = false; setProg(1, '');
+  const readable = S.pages.some(p => p.text.trim().length > 10);
+  if (!readable) { toast('No readable text was found. Try a clearer photo or a text PDF, or enter the figures by hand.'); hooks.updateBar && hooks.updateBar(); return false; }
+  runAnalysis();
+  return true;
+}
+export function runAnalysis() {
+  const r = analyse(S.pages, { employment: S.customer.employment, types: S.types });
+  r.pages.forEach((p, i) => { if (S.pages[i]) S.pages[i].type = p.type; }); // shown in "Pages found"
+  S.profile = r.profile; S.evidence = r.evidence; S.notes = r.notes; S.analysed = true; S.edited = false;
+  if (S.customer.employment === 'fresh_grad') S.profile.confirmed = S.profile.confirmed === true && S.profile.tenureMonths >= 3;
+  saveDraftSoon();
+}
+
+/* ================= 3. review ================= */
+export function view3() {
+  const P = S.profile, ev = S.evidence, se = S.customer.employment === 'self_employed';
+  const noIncome = se ? !(P.se.avgInflows > 0 || P.se.declaredNet > 0) : !(P.income.basic > 0 || P.income.net > 0);
+  const notes = S.notes.length ? S.notes.map(n => `<div class="note"><span>•</span><span>${esc(n)}</span></div>`).join('') : '';
+  const pages = S.pages.length ? `<div class="card"><h2>Pages found</h2><p class="sub">Each page is matched to a document type. Change it if a page was matched wrongly.</p>${S.pages.map((p, i) => {
+    const t = (S.types[i]) || p.type;
+    return `<div class="pg"><span>${esc(p.file)} · p.${p.pageNo}${p.via === 'ocr' ? ' (OCR)' : ''}</span><select data-pt="${i}" aria-label="Type of page ${i + 1}">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}" ${t === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>`;
+  }).join('')}</div>` : '';
+  const incomeCard = se
+    ? `<div class="card"><h2>Business income</h2><p class="sub">Banks usually count a share of the money coming in, or the net profit shown in the tax return.</p><div class="rv">${money('profile.se.avgInflows', 'Average money in per month', { ev: ev.se, hint: `Counted at ${env.cfg.seRecognition}%` })}${money('profile.se.declaredNet', 'Net income per month, if proven', { hint: 'Optional: from Form B or BE' })}</div></div>`
+    : `<div class="card"><h2>Salary</h2><p class="sub">Monthly figures from the payslips. Variable pay is the average of the months supplied.</p><div class="rv">
+        ${money('profile.income.basic', 'Basic salary', { ev: ev.basic })}${money('profile.income.fixed', 'Fixed allowances')}
+        ${money('profile.income.variable', 'Overtime, commission, bonus', { hint: `${env.cfg.varRecognition}% is counted` })}${money('profile.income.statutory', 'EPF, SOCSO, EIS and tax', { ev: ev.statutory })}
+        ${money('profile.income.loanDeductions', 'Loan deductions on payslip', { hint: 'Angkasa, co-op, PTPTN' })}${money('profile.income.net', 'Net pay', { ev: ev.net })}
+      </div>${intf('profile.docs.payslips', 'Months of payslips supplied')}</div>`;
+  const job = `<div class="card"><h2>${se ? 'Business' : 'Job'}</h2><div class="rv">${intf('profile.tenureMonths', se ? 'Months in business' : 'Months in current job', { ev: ev.tenure, unit: 'months' })}</div>${se ? '' : tgl('profile.confirmed', 'Confirmed staff', 'Switch off for probation, contract or part-time.', ev.confirmed)}</div>`;
+  const bank = `<div class="card"><h2>Bank account</h2>${tgl('profile.bank.present', 'Bank statement supplied')}
+    <div ${P.bank.present ? '' : 'hidden'} id="bankFields"><div class="rv" style="margin-top:12px">${money('profile.bank.avgBalance', 'Average month-end balance')}${money('profile.bank.minBalance', 'Lowest balance')}${money('profile.bank.avgCredits', 'Average money in per month')}${money('profile.bank.unlistedDebits', 'Loan, card and BNPL debits', { hint: 'Monthly repayments seen in the statement' })}</div>
+      ${intf('profile.docs.statementMonths', 'Months of statements', { unit: 'months' })}
+      ${se ? '' : tri('profile.bank.salaryMatches', 'Salary credited matches the payslip')}
+      ${tgl('profile.bank.returned', 'Returned (bounced) cheques')}${tgl('profile.bank.gambling', 'Gambling or unlicensed lender transactions')}${tgl('profile.bank.overdraft', 'Overdraft or near-zero balances')}</div></div>`;
+  const credit = `<div class="card"><h2>Credit report and reference</h2>${tgl('profile.credit.verified', 'CCRIS or CTOS report supplied', 'Without it, the result is capped and marked less certain.', ev.credit)}
+    <div class="rv" style="margin-top:12px">${money('profile.credit.commitments', 'Monthly commitments', { hint: 'From the report, or what the customer declares' })}
+      <label class="fld"><span>Worst arrears, last 12 months${tag(ev.credit)}</span><select class="in" data-f="profile.credit.arrears" data-t="int">${[0, 1, 2, 3].map(n => `<option value="${n}" ${P.credit.arrears === n ? 'selected' : ''}>${n === 0 ? 'None' : n === 3 ? '3 months or more' : n + ' month' + (n > 1 ? 's' : '')}</option>`).join('')}</select></label>
+      ${intf('profile.credit.facilities', 'Facilities listed')}${intf('profile.credit.ctos', 'CTOS score, if shown', { hint: '300 to 850. Leave 0 if none' })}</div>
+    ${tgl('profile.credit.saa', 'Special Attention Account, AKPK or legal record')}${tgl('profile.credit.hasHistory', 'Has a credit history', 'Switch off for a first-time borrower with no facilities.')}
+    ${tri('profile.credit.bankRefOk', 'Bank reference is satisfactory')}
+    ${intf('profile.credit.accountAgeMonths', 'Age of the main account', { unit: 'months' })}</div>`;
+  return `<div class="hero"><h1>Check the figures</h1><p>${S.analysed ? 'These were read from the documents. Fix anything that looks wrong, because the result uses exactly these numbers.' : 'Enter what you know. Fields left at zero are treated as unknown, so the result is less certain.'}</p></div>
+    ${noIncome ? '<div class="note warn"><span>!</span><span>No income was found. Enter the salary or business income below.</span></div>' : ''}${notes}${incomeCard}${job}${bank}${credit}${pages}`;
+}
+export function after3(path) {
+  S.edited = true;
+  const P = S.profile;
+  if (path === 'profile.bank.present') { const f = document.getElementById('bankFields'); if (f) f.hidden = !P.bank.present; if (!P.bank.present) { P.docs.statementMonths = 0; P.bank.months = 0; } }
+  if (path === 'profile.docs.statementMonths') P.bank.months = P.docs.statementMonths;
+  if (path === 'profile.credit.verified') P.docs.credit = P.credit.verified;
+  if (path === 'profile.credit.arrears') P.credit.arrears = Math.max(0, Math.min(3, P.credit.arrears | 0));
+  if (path === 'profile.tenureMonths') P.tenureMonths = Math.max(0, P.tenureMonths | 0);
+}
+export function setTri(path, val) {
+  const v = val === 'true' ? true : val === 'false' ? false : null;
+  setPath(S, path, v); S.edited = true;
+  document.querySelectorAll(`[data-tri="${path}"] button`).forEach(b => b.classList.toggle('on', b.dataset.v === String(v)));
+  if (path === 'profile.credit.bankRefOk') S.profile.docs.bankRef = v !== null || S.profile.docs.bankRef;
+  saveDraftSoon();
+}
+export function reclassify(i, type) {
+  const go = () => { S.types[i] = type; runAnalysis(); hooks.rerender(); };
+  if (S.edited && !confirm('Re-reading replaces the figures you changed by hand. Continue?')) { hooks.rerender(); return; }
+  go();
+}
+
+/* ================= generic field commit ================= */
+export function commit(el) {
+  const f = el.dataset.f; if (!f) return false;
+  const t = el.dataset.t || 'text';
+  let v;
+  if (t === 'money' || t === 'num') v = parseMoney(el.value);
+  else if (t === 'int') v = Math.round(parseMoney(el.value));
+  else if (t === 'bool') v = el.checked;
+  else v = el.value;
+  if (f === 'loan.years') { if (!el.checked) return true; }
+  setPath(S, f, v);
+  if (S.step === 1) after1(f, el); else if (S.step === 3) after3(f);
+  saveDraftSoon();
+  return true;
+}
+export const tidy = el => { if (el.dataset.t === 'money' || el.dataset.t === 'int') el.value = show(parseMoney(el.value)); };
