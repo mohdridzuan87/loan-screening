@@ -96,7 +96,7 @@ export function view4() {
   return `<div class="hero" id="rH">${heroHtml()}</div><div id="rA">${partA()}</div><div class="card" id="rW">${whatIfHtml()}</div><div id="rB">${partB()}</div>
     <div class="card" id="rC"><h2>Report for the customer</h2><p class="sub">Three pages. The last page has the score and the next actions.</p>
       <div class="share"><button class="btn" data-act="report">View report</button><button class="btn sec" data-act="download">Download PDF</button></div>
-      <div class="share" style="margin-top:10px"><button class="btn sec" data-act="share">Share</button><button class="btn sec" data-act="print">Print</button></div></div>
+      <div class="share" style="margin-top:10px"><button class="btn wa" data-act="share">${WA_ICON}Share to WhatsApp</button><button class="btn sec" data-act="print">Print</button></div></div>
     <p class="fine">Loan Screening gives an estimate from the documents supplied and the lender rules in Settings. It is not a CTOS, CCRIS or bank score and not a lender decision. Final approval, rate and margin are decided by the bank or Toyota Capital.</p>`;
 }
 export function afterView4() { updateWi(); }
@@ -140,16 +140,23 @@ export function onClick4(e) {
 }
 
 /* ---------- report viewer and export ---------- */
-let cache = { key: '', blob: null };
+let cache = { key: '', blob: null }, inflight = { key: '', p: null };
 const cacheKey = () => JSON.stringify([S.loan, S.profile, S.customer, S.model, S.ts, env.cfg, Store.loadProfile()]);
 async function getPdf(btn, label) {
   const key = cacheKey();
   if (cache.key === key && cache.blob) return cache.blob;
   const old = btn ? btn.innerHTML : '';
   if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Making PDF…'; }
-  try { calc(); const blob = await makePdf(ctx()); cache = { key, blob }; return blob; }
-  finally { if (btn) { btn.disabled = false; btn.innerHTML = label || old; } }
+  try {
+    // one render at a time: the report preview warms the cache while the advisor may already tap a button
+    if (!(inflight.p && inflight.key === key)) {
+      calc();
+      inflight = { key, p: makePdf(ctx()).then(blob => { cache = { key, blob }; return blob; }).finally(() => { inflight = { key: '', p: null }; }) };
+    }
+    return await inflight.p;
+  } finally { if (btn) { btn.disabled = false; btn.innerHTML = label || old; } }
 }
+const pdfReady = () => cache.key === cacheKey() && !!cache.blob;
 function saveBlob(blob, name) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
@@ -159,14 +166,42 @@ async function toDrive(blob, name, quiet) {
   try { await Drive.uploadBlob(name, 'application/pdf', blob); toast('Saved to Google Drive: SA Hub Data / Loan Screening Reports'); return true; }
   catch (e) { toast('Could not save to Google Drive right now.'); return false; }
 }
+/* ---------- WhatsApp ---------- */
+export const WA_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 19z"/><path d="M9.5 9.5c0 2.5 2.5 5 5 5l1-1.5-2-1-1 .8a4 4 0 0 1-2.3-2.3l.8-1-1-2z"/></svg>';
+const canShareFiles = () => { try { return !!(navigator.canShare && navigator.canShare({ files: [new File(['%PDF'], 'r.pdf', { type: 'application/pdf' })] })); } catch (e) { return false; } };
+const waUrl = text => 'https://wa.me/?text=' + encodeURIComponent(text);
+function waText() {
+  const c = ctx(), r = c.result, sa = c.sa, nm = (c.customer.name || '').trim();
+  const lines = [
+    'Loan Screening' + (nm ? ' for ' + nm : ''),
+    `${c.model.name || 'Custom price'}: ${rm(c.loan.price)}, deposit ${rm(c.loan.deposit)}, ${c.loan.years} years${c.loan.ez ? ' (EZ Beli)' : ''}`,
+    `Estimated credit score: ${r.score.score} (${r.score.band.label})`,
+    `Chance of approval: local banks ${r.approval.bank.prob}%, Toyota Capital ${r.approval.toyota.prob}%`,
+    'This is an estimate, not a lender decision. The full report (PDF) is attached.'
+  ];
+  if (sa.name) lines.push('', sa.name + (sa.phone ? ' · ' + sa.phone : ''));
+  return lines.join('\n');
+}
+
 export async function exportPdf(mode, btn) {
+  /* Share = WhatsApp. Phone: the share sheet opens with the PDF attached, pick WhatsApp. Computer: save the PDF and open
+     WhatsApp with the summary typed in, then attach the PDF. The tab is opened inside the tap so the browser does not block it. */
+  let wa = null;
+  if (mode === 'share' && !canShareFiles()) { wa = window.open('', '_blank'); if (wa) wa.opener = null; }
   try {
-    const label = btn && btn.innerHTML;
+    const label = btn && btn.innerHTML, wasReady = pdfReady();
     const blob = await getPdf(btn, label), name = reportName(ctx());
     if (mode === 'share') {
-      const file = new File([blob], name, { type: 'application/pdf' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Loan Screening report' }); } catch (e) { if (e && e.name !== 'AbortError') toast('Sharing failed. The PDF was downloaded instead.'), saveBlob(blob, name); } }
-      else { saveBlob(blob, name); toast('Sharing files is not supported here, so the PDF was downloaded.'); }
+      const text = waText(), file = new File([blob], name, { type: 'application/pdf' });
+      const viaWeb = () => { saveBlob(blob, name); if (wa) { wa.location.href = waUrl(text); toast('PDF saved. Attach it in the WhatsApp chat.'); } else { window.open(waUrl(text), '_blank', 'noopener'); toast('PDF saved. Attach it in WhatsApp.'); } };
+      if (!wa && canShareFiles()) {
+        try { await navigator.share({ files: [file], title: 'Loan Screening report', text }); }
+        catch (e) {
+          if (e && e.name === 'AbortError') { /* closed the sheet */ }
+          else if (e && e.name === 'NotAllowedError' && !wasReady) toast('The PDF is ready. Tap Share to WhatsApp once more.'); // the tap expired while the PDF was made
+          else viaWeb();
+        }
+      } else viaWeb();
     } else if (mode === 'drive') await toDrive(blob, name);
     else { saveBlob(blob, name); toast('PDF downloaded'); }
     if (mode !== 'drive' && env.settings.driveReports) toDrive(blob, name, true);
@@ -182,9 +217,10 @@ export function openReport() {
   calc();
   const scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.setAttribute('role', 'dialog'); scrim.setAttribute('aria-label', 'Report');
   scrim.innerHTML = `<div class="sheetm" style="max-width:760px;height:92dvh"><header><h2>Report</h2><button class="btn ghost sm" data-close>Close</button></header>
-    <div class="rpt-top"><button class="btn sm" data-x="download">Download PDF</button><button class="btn sm sec" data-x="share">Share</button><button class="btn sm sec" data-x="print">Print</button><button class="btn sm sec" data-x="drive">Save to Drive</button></div>
+    <div class="rpt-top"><button class="btn sm" data-x="download">Download PDF</button><button class="btn sm wa" data-x="share">${WA_ICON}WhatsApp</button><button class="btn sm sec" data-x="print">Print</button><button class="btn sm sec" data-x="drive">Save to Drive</button></div>
     <div class="rpt-body" id="rptBody"></div></div>`;
   document.body.appendChild(scrim);
+  setTimeout(() => { getPdf(null).catch(() => {}); }, 600); // warm the PDF so Share to WhatsApp opens at once
   const body = scrim.querySelector('#rptBody'); body.innerHTML = '<div id="rptHold"></div>';
   const hold = body.firstChild; hold.innerHTML = buildReport(ctx());
   const sheets = [...hold.querySelectorAll('.sheet')];
