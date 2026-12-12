@@ -20,10 +20,10 @@ const TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 export function openHistory() {
   const sh = open('History', '');
   const draw = () => {
-    const rows = Store.loadHistory();
-    sh.body.innerHTML = rows.length ? rows.map(r => `<div class="hist" data-id="${r.id}" role="button" tabindex="0"><div class="hs" style="background:${esc(r.snap.color || '#0071e3')}">${r.snap.score}</div>
-      <div class="hm"><b>${esc(r.customer.name || 'Customer')}</b><span>${esc(r.model.name || 'Custom price')} · ${rm(r.snap.price)}</span><span>${esc(fmtDate(r.updatedAt))}</span></div>
-      <div class="hp"><b>Banks ${r.snap.bank}%</b>Toyota ${r.snap.toyota}%</div><button class="ib" data-del="${r.id}" aria-label="Delete ${esc(r.customer.name || 'screening')}">${TRASH}</button></div>`).join('')
+    const rows = Store.loadHistory().filter(r => r && r.snap && r.customer && r.model);
+    sh.body.innerHTML = rows.length ? rows.map(r => `<div class="hist" data-id="${esc(r.id)}" role="button" tabindex="0"><div class="hs" style="background:${esc(r.snap.color || '#0071e3')}">${esc(r.snap.score)}</div>
+      <div class="hm"><b>${esc(r.customer.name || 'Customer')}</b><span>${esc(r.model.name || 'Custom price')} · ${rm(+r.snap.price || 0)}</span><span>${esc(fmtDate(r.updatedAt))}</span></div>
+      <div class="hp"><b>Banks ${esc(r.snap.bank)}%</b>Toyota ${esc(r.snap.toyota)}%</div><button class="ib" data-del="${esc(r.id)}" aria-label="Delete ${esc(r.customer.name || 'screening')}">${TRASH}</button></div>`).join('')
       : '<p class="empty">No screenings yet. A screening is saved here when you reach the result.<br>History syncs through Google Drive when you are signed in.</p>';
   };
   draw();
