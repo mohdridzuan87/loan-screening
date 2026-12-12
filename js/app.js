@@ -93,7 +93,6 @@ view.addEventListener('input', e => {
 view.addEventListener('change', e => {
   const t = e.target;
   if (S.step === 4 && Res.onInput4(e)) return;
-  if (t.dataset.act === 'model') { Steps.pickModel(t.value); return; }
   if (t.id === 'consent') { S.consent = t.checked; const d = $('#drop'); if (d) d.classList.toggle('off', !S.consent); updateBar(); return; }
   if (t.dataset.pt != null) { Steps.reclassify(+t.dataset.pt, t.value); return; }
   if (t.dataset.f) { Steps.commit(t); Steps.tidy(t); }
@@ -109,6 +108,8 @@ view.addEventListener('click', e => {
   else if (a === 'cam') $('#camIn').click();
   else if (a === 'sample') Steps.loadSample().then(updateBar);
   else if (a === 'manual') manual();
+  else if (a === 'model') Sheets.openModelPicker();
+  else if (a === 'vso') Sheets.openVso();
 });
 $('#fileIn').addEventListener('change', e => { Steps.addFiles([...e.target.files]); e.target.value = ''; });
 $('#camIn').addEventListener('change', e => { Steps.addFiles([...e.target.files]); e.target.value = ''; });

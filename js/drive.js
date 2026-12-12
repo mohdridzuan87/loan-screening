@@ -164,9 +164,9 @@
     return gathering;
   }
 
-  /* every data file with this name (another phone may have created its own) */
-  function findFiles() {
-    var qs = encodeURIComponent("name='" + q(fileName()) + "' and trashed=false");
+  /* every data file with this name (another phone may have created its own). nm: another app's file, e.g. "Data VSO Order" */
+  function findFiles(nm) {
+    var qs = encodeURIComponent("name='" + q(nm || fileName()) + "' and trashed=false");
     return api(API + "?q=" + qs + "&spaces=drive&fields=files(id,name,modifiedTime)&orderBy=modifiedTime desc&pageSize=50").then(json)
       .then(function (j) { return j.files || []; });
   }

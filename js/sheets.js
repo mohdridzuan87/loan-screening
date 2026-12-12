@@ -1,6 +1,8 @@
 /* History and Settings sheets. */
-import { S, env, hooks, adopt, refreshCfg, loadData } from './state.js';
+import { S, env, hooks, adopt, refreshCfg, loadData, syncLoan, modelGroups, rebateFor, saveDraftSoon } from './state.js';
 import * as Store from './store.js';
+import * as Steps from './steps.js';
+import { localOrders, driveOrders, mergeOrders, matchGrade, niceName } from './vso.js';
 import { DEFAULT_CFG } from './scoring.js';
 import { esc, rm, fmtDate, toast, parseMoney } from './util.js';
 
@@ -95,4 +97,65 @@ export function openSettings() {
   const origClose = sh.close;
   sh.scrim.addEventListener('click', e => { if (e.target === sh.scrim || e.target.closest('[data-close]')) { refreshCfg(); hooks.rerender(true); } });
   return sh;
+}
+
+/* ---------------- model picker (own list: every row reads from the left, unlike the phone's wheel) ---------------- */
+const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+export function openModelPicker() {
+  const groups = modelGroups();
+  const sh = open('Model and variant', '<div class="srchw"><input class="in srch" type="search" placeholder="Search, e.g. fortuner or 1.5g" autocomplete="off" aria-label="Search models"></div><div id="mlist"></div>', 'Cancel');
+  const list = sh.body.querySelector('#mlist'), q = sh.body.querySelector('.srch');
+  const draw = () => {
+    const t = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const row = (n, p) => { const on = S.model.name === n, rb = rebateFor(n);
+      return `<button type="button" class="mrow ${on ? 'on' : ''}" data-n="${esc(n)}"><span class="mt"><b>${esc(n)}</b><small>${rm(p)}${rb > 0 ? ' · rebate ' + rm(rb) : ''}</small></span>${on ? TICK : ''}</button>`; };
+    let html = t.length ? '' : `<button type="button" class="mrow ${S.model.name ? '' : 'on'}" data-n=""><span class="mt"><b>Custom price</b><small>Not from the price list. Type the price yourself.</small></span>${S.model.name ? '' : TICK}</button>`;
+    for (const [f, items] of groups) {
+      const rows = items.filter(([n]) => t.every(w => (f + ' ' + n).toLowerCase().includes(w)));
+      if (rows.length) html += `<div class="mgrp">${esc(f)}</div>` + rows.map(([n, p]) => row(n, p)).join('');
+    }
+    list.innerHTML = html || '<p class="empty">No model matches that. Clear the search, or choose Custom price.</p>';
+  };
+  draw();
+  q.addEventListener('input', draw);
+  list.addEventListener('click', e => { const b = e.target.closest('.mrow'); if (!b) return; Steps.pickModel(b.dataset.n); sh.close(); });
+  const on = list.querySelector('.mrow.on'); if (on && S.model.name) on.scrollIntoView({ block: 'center' });
+}
+
+/* ---------------- VSO order: fill the customer name and the car variant ---------------- */
+const vsoDate = s => (/^\d{4}-\d{2}-\d{2}/.test(s || '') ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : s || '');
+export function openVso() {
+  const sh = open('VSO order', '<p class="empty">Looking for your VSO orders…</p>', 'Cancel');
+  let all = localOrders(), note = '';
+  const draw = () => {
+    const t = (sh.body.querySelector('.srch') || {}).value || '';
+    const words = t.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const rows = all.filter(o => { const d = o.data; const hay = [d.name, d.model_desc, d.colour_desc, d.orderno].join(' ').toLowerCase(); return words.every(w => hay.includes(w)); });
+    const search = all.length > 5 ? `<div class="srchw"><input class="in srch" type="search" value="${esc(t)}" placeholder="Search name, model or order no." autocomplete="off" aria-label="Search VSO orders"></div>` : '';
+    const body = rows.length ? rows.map(o => { const d = o.data;
+      return `<button type="button" class="mrow vrow" data-id="${esc(o.id)}"><span class="mt"><b>${esc(niceName(d.name) || 'No name yet')}</b><small>${esc(d.model_desc || 'No model yet')}${d.colour_desc ? ' · ' + esc(d.colour_desc) : ''}</small><small class="m">${esc([d.orderno, vsoDate(d.date)].filter(Boolean).join(' · '))}</small></span></button>`; }).join('')
+      : `<p class="empty">${all.length ? 'No order matches that.' : 'No VSO orders found yet.<br>Create one in VSO Order, then come back.' + (window.Drive && Drive.connected() ? '' : '<br>Orders made on another phone show here once you sign in to Google Drive in Settings.')}</p>`;
+    sh.body.innerHTML = search + body + (note ? `<p class="fine">${esc(note)}</p>` : '');
+    const q = sh.body.querySelector('.srch'); if (q && t) { q.focus(); q.setSelectionRange(t.length, t.length); }
+  };
+  draw();
+  sh.body.addEventListener('input', e => { if (e.target.classList.contains('srch')) draw(); });
+  if (window.Drive && Drive.connected()) {
+    note = 'Checking Google Drive for more orders…'; draw();
+    driveOrders().then(list => { all = mergeOrders(all, list); note = ''; }).catch(() => { note = 'Could not reach Google Drive. Showing the orders on this device.'; })
+      .finally(() => { if (sh.scrim.isConnected) draw(); });
+  }
+  sh.body.addEventListener('click', e => {
+    const b = e.target.closest('.vrow'); if (!b) return;
+    const o = all.find(x => x.id === b.dataset.id); if (!o) return; const d = o.data;
+    const name = niceName(d.name).slice(0, 60); if (name) S.customer.name = name;
+    const grades = Object.keys(env.prices.byGrade || {}), g = d.model_desc ? matchGrade(d.model_desc, grades) : null;
+    let msg = name ? 'Filled from VSO: ' + name : 'Filled from VSO';
+    if (g) { Steps.pickModel(g); msg += ' · ' + g; }
+    else {
+      if (d.model_desc) { Steps.pickModel(''); S.model.price = 0; syncLoan(); msg += '. ' + d.model_desc + ' is not in the Toyota price list, so choose a similar model or type the price.'; }
+      hooks.rerender();
+    }
+    saveDraftSoon(); sh.close(); toast(msg);
+  });
 }

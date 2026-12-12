@@ -1,5 +1,5 @@
 /* Screens 1 to 3: loan setup, documents, review. Rendering is by template strings; events are delegated from #view. */
-import { S, env, hooks, modelGroups, rebateFor, syncLoan, quickLoan, saveDraftSoon, loanRate } from './state.js';
+import { S, env, hooks, rebateFor, syncLoan, quickLoan, saveDraftSoon, loanRate } from './state.js';
 import { esc, rm, nf, parseMoney, getPath, setPath, toast } from './util.js';
 import { readFile, closeOcr } from './extract.js';
 import { analyse, TYPES } from './parse.js';
@@ -14,18 +14,19 @@ const tgl = (path, label, small = '', ev = '') => `<label class="sw"><div><b>${l
 const tri = (path, label, a = 'Yes', b = 'No', ev = '') => { const v = getPath(S, path); return `<div class="fld"><span class="lbl">${label}${tag(ev)}</span><div class="tri" data-tri="${path}"><button type="button" data-v="true" class="${v === true ? 'on' : ''}">${a}</button><button type="button" data-v="false" class="${v === false ? 'on' : ''}">${b}</button><button type="button" data-v="null" class="${v == null ? 'on' : ''}">Not sure</button></div></div>`; };
 
 /* ================= 1. loan setup ================= */
+const DOC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h7.5L19 8v12.5H7z"/><path d="M14.5 3.5V8H19M9.5 12.5h6M9.5 16h6"/></svg>';
 export function view1() {
-  const groups = modelGroups();
-  const opts = groups.map(([f, items]) => `<optgroup label="${esc(f)}">${items.map(([n, p]) => `<option value="${esc(n)}" ${S.model.name === n ? 'selected' : ''}>${esc(n)} · ${rm(p)}</option>`).join('')}</optgroup>`).join('');
   const emp = Object.entries(EMP).map(([k, v]) => `<label><input type="radio" name="emp" value="${k}" data-f="customer.employment" ${S.customer.employment === k ? 'checked' : ''}><span>${k === 'salaried' ? 'Salaried' : k === 'fresh_grad' ? 'Fresh grad' : 'Self-employed'}</span></label>`).join('');
   const yrs = [3, 4, 5, 6, 7, 8, 9].map(y => `<label><input type="radio" name="yrs" value="${y}" data-f="loan.years" data-t="int" ${S.loan.years === y ? 'checked' : ''} ${S.loan.ez && y !== 9 ? 'disabled' : ''}><span>${y}</span></label>`).join('');
   const rb = rebateFor(S.model.name);
   return `<div class="hero"><h1>Will the loan be approved?</h1><p>Set the car and the numbers. Then add the customer's documents. The answer is ready in a minute.</p></div>
   <div class="card"><div class="eyebrow">Customer</div>
+    <button type="button" class="btn sec vsob" data-act="vso">${DOC}VSO order</button>
+    <div class="hint vsoh">Fills the customer name and the car variant from a VSO order.</div>
     <label class="fld"><span>Name <em>(optional, shown on the report)</em></span><input class="in" data-f="customer.name" autocomplete="off" value="${esc(S.customer.name)}" placeholder="e.g. Ahmad bin Ali" maxlength="60"></label>
     <div class="fld" style="margin-bottom:0"><span class="lbl">Employment</span><div class="seg" role="radiogroup">${emp}</div></div></div>
   <div class="card"><div class="eyebrow">Car</div>
-    <label class="fld"><span>Model and variant</span><select class="in" data-act="model"><option value="">Choose from the Toyota price list…</option>${opts}</select></label>
+    <div class="fld"><span class="lbl">Model and variant</span><button type="button" class="in pick ${S.model.name ? '' : 'ph'}" data-act="model" aria-haspopup="dialog"><span>${S.model.name ? esc(S.model.name) : 'Choose from the Toyota price list…'}</span></button></div>
     <div id="rebateRow">${rb > 0 ? rebateRowHtml(rb) : ''}</div>
     <label class="fld" style="margin-bottom:0"><span>On-the-road price <em>(change it for a custom price)</em></span><div class="money"><input class="in" inputmode="decimal" autocomplete="off" data-f="model.price" data-t="money" value="${show(S.model.price)}" placeholder="0"></div>
       <div class="hint" id="priceHint">${priceHint()}</div></label></div>

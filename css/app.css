@@ -222,6 +222,23 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 
 .sheetm > header { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px 8px; }
 .sheetm > header h2 { font-size: 22px; font-weight: 700; letter-spacing: -.025em; }
 .sheetm > .body { overflow: auto; padding: 4px 16px calc(20px + env(safe-area-inset-bottom)); -webkit-overflow-scrolling: touch; }
+/* model picker button, VSO order button, picker rows: everything reads from the left */
+.pick { display: flex; align-items: center; text-align: left; color: var(--text); cursor: pointer; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%2386868b' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; padding-right: 36px; }
+.pick > span { display: block; flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick.ph { color: var(--text3); }
+.pick:focus-visible { border-color: var(--accent); background-color: var(--card); box-shadow: 0 0 0 4px rgba(0, 113, 227, .18); }
+.vsob { width: 100%; height: 46px; margin-bottom: 6px; justify-content: flex-start; padding: 0 16px; font-size: 16px; font-weight: 600; text-align: left; }
+.vsoh { margin: 0 0 14px; }
+.srchw { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 2px 0 10px; }
+.mgrp { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); margin: 14px 4px 6px; }
+.mrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; background: var(--card); border: 0; border-radius: 14px; padding: 12px 14px; margin-bottom: 6px; color: var(--text); cursor: pointer; }
+.mrow:hover { background: var(--fill); }
+.mrow .mt { flex: 1; min-width: 0; text-align: left; }
+.mrow b { display: block; font-weight: 600; font-size: 16px; text-align: left; }
+.mrow small { display: block; font-size: 13.5px; color: var(--text2); text-align: left; margin-top: 1px; }
+.mrow small.m { color: var(--text3); font-size: 12.5px; }
+.mrow svg { width: 20px; height: 20px; flex: none; color: var(--accent); }
+.mrow.on { box-shadow: inset 0 0 0 2px var(--accent); }
 .hist { display: flex; gap: 12px; align-items: center; background: var(--card); border-radius: 16px; padding: 14px; margin-bottom: 8px; width: 100%; text-align: left; border: 0; }
 .hist .hs { width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 16px; color: #fff; flex: none; }
 .hist .hm { flex: 1; min-width: 0; } .hist .hm b { display: block; font-weight: 600; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hist .hm span { font-size: 13.5px; color: var(--text2); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

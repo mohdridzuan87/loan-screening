@@ -15,6 +15,10 @@ Live: <https://mohdridzuan87.github.io/loan-screening/>. It also runs inside SA 
 - Documents are never uploaded or stored. Only the figures you confirm are saved (history on the device, and in your own Google Drive if you sign in).
 - The score is an **estimate**. It is not a CTOS, CCRIS or bank score and it is not a lender decision. The Review step lets the advisor correct every figure that was read.
 
+## VSO order button
+
+Step 1 has a **VSO order** button. It lists the advisor's orders from the VSO Order app (same site storage on this device, plus the `Data VSO Order` file in Google Drive when signed in; read only) and fills the customer name and the car variant. The VSO variant text (for example `COROLLA 1.8G A/T`) is matched to the Toyota price list in `js/vso.js`; if a variant is not in the price list (GR86, BZ4X and so on) the name is still filled and the price is typed by hand. `tests/vso.test.mjs` checks all 42 VSO variants.
+
 ## Google Drive sync
 
 Same sign-in and file as SA Hub (Google client ID and token Worker are public identifiers, not secrets). History and settings sync as one JSON file, `Data Loan Screening`, in the `SA Hub Data` folder. Report PDFs can optionally be saved in `Loan Screening Reports`.
@@ -41,6 +45,7 @@ npm run refresh  # fetch prices and rebates now
 | `js/extract.js`, `js/parse.js` | Read PDFs and photos, classify pages, parse payslips, statements, credit reports |
 | `js/report.js`, `js/pdfwrite.js` | The 3-page report and the PDF writer |
 | `js/drive.js`, `js/store.js` | Google Drive sync and local storage |
+| `js/vso.js` | VSO orders to customer name and price-list variant |
 | `js/steps.js`, `js/result.js`, `js/sheets.js`, `js/app.js` | The screens |
 
 The sample documents use made-up names (SAMPLE CUSTOMER, SAMPLE BANK BERHAD). Third-party code in `vendor/` keeps its own licences.
