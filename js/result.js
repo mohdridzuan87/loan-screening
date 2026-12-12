@@ -43,7 +43,6 @@ function partA() {
   const zt = [{ to: env.cfg.tcDsr, color: '#34c759' }, { to: env.cfg.tcMaxDsr, color: '#ffcc00' }, { to: 90, color: '#ff3b30' }];
   const mrow = (name, dsr, z) => `<div class="mrow"><div class="ml"><span style="font-weight:500">${name}</span><span>${dsr > 900 ? 'n/a' : dsr.toFixed(0) + '%'}</span></div>${dsrMeter(Math.min(dsr, 90), z, [{ at: z[0].to, text: z[0].to + '%' }, { at: z[1].to, text: z[1].to + '%' }])}</div>`;
   return `<div class="card scorecard"><div class="eyebrow">Estimated credit score</div>${gauge(sc.score, sc.band, { dark: matchMedia('(prefers-color-scheme: dark)').matches })}${bandScale(sc.score)}
-      <div class="cap">CTOS-style bands from 300 to 850. An estimate from these documents, not an official score.</div>
       <span class="conf ${sc.confidence.level}">Confidence in this result: ${sc.confidence.level}</span>
       <details class="more" style="text-align:left;margin-top:16px"><summary>What makes up the score</summary>${PILLARS.map(pl => `<div class="pl"><div class="pn"><span>${esc(pl.label)}<small>${esc(pl.hint)}</small></span><b>${sc.pillars[pl.id]}</b></div>${pillarBar(sc.pillars[pl.id])}</div>`).join('')}
       <p class="hint">${sc.capped ? 'The score is capped because of an adverse record.' : 'Weights: payment conduct 35%, debt 25%, cash flow 20%, job 15%, credit history 5%.'}</p></details></div>
