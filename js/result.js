@@ -65,8 +65,10 @@ function partB() {
   return `<div class="card"><h2>What to do to get approved</h2><p class="sub">In order of impact. Apply one to see the result change above.</p>${acts}</div>${alts}
     <div class="card"><div class="cols2"><div><h3 class="g">What helps</h3>${li(ins.good, '')}</div><div><h3 class="w">What hurts</h3>${li(ins.bad, 'x')}</div></div></div>`;
 }
+/* the deposit slider goes up to 90% of the price, in RM500 steps */
+const wiMax = () => Math.max(0, Math.floor((S.loan.price * 0.9) / 500) * 500);
 function whatIfHtml() {
-  const max = Math.max(0, Math.floor((S.loan.price * 0.5) / 500) * 500);
+  const max = wiMax();
   const yrs = [3, 4, 5, 6, 7, 8, 9].map(y => `<label><input type="radio" name="wiy" value="${y}" ${S.loan.years === y ? 'checked' : ''} ${S.loan.ez && y !== 9 ? 'disabled' : ''}><span>${y}</span></label>`).join('');
   return `<h2>Try different numbers</h2><p class="sub">Move the deposit or the tenure and watch the result change.</p>
     <div class="wi"><span>Deposit</span><b id="wiDep"></b></div><input type="range" id="wiRange" min="0" max="${max}" step="500" value="${Math.min(S.loan.deposit, max)}" aria-label="Deposit">
@@ -127,7 +129,7 @@ function applyAction(a) {
   if (ap.years) S.loan.years = ap.years;
   if (ap.ez) { S.loan.ez = true; S.loan.years = 9; }
   S.depAuto = false;
-  const rg = document.getElementById('wiRange'); if (rg) rg.max = Math.max(0, Math.floor((S.loan.price * 0.5) / 500) * 500);
+  const rg = document.getElementById('wiRange'); if (rg) rg.max = wiMax();
   updateParts(); toast('Applied. The result above has changed.');
 }
 export function onInput4(e) {
@@ -147,7 +149,7 @@ export function onClick4(e) {
   }
   if (t.id === 'wiReset') {
     if (S.baseLoan) { S.loan = { ...S.baseLoan.loan }; S.model = { ...S.baseLoan.model }; S.rebateOn = S.baseLoan.rebateOn; }
-    const rg = document.getElementById('wiRange'); if (rg) rg.max = Math.max(0, Math.floor((S.loan.price * 0.5) / 500) * 500);
+    const rg = document.getElementById('wiRange'); if (rg) rg.max = wiMax();
     updateParts(); toast('Back to the original setup'); return true;
   }
   if (t.dataset.act === 'report') { openReport(); return true; }
