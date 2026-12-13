@@ -5,6 +5,7 @@ import * as Res from './result.js';
 import * as Sheets from './sheets.js';
 import * as Store from './store.js';
 import { toast } from './util.js';
+import { mountRings } from './ring.js';
 
 const $ = s => document.querySelector(s);
 const view = $('#view'), bNext = $('#bNext'), bBack = $('#bBack');
@@ -36,6 +37,7 @@ function render(keepScroll) {
   const y = keepScroll ? window.scrollY : 0;
   const fn = [Steps.view1, Steps.view2, Steps.view3, Res.view4][S.step - 1];
   view.innerHTML = fn();
+  mountRings(view);
   if (S.step === 1) Steps.updateTile();
   if (S.step === 2) bindDrop();
   if (S.step === 4) Res.afterView4();

@@ -38,6 +38,10 @@ Additional income is counted only when it is **valid**: the customer can show pr
 
 The Loan screen shows the latest saved screenings and a **New** button. **See all** opens the full list with search. A screening is saved when it reaches the result, and the list syncs through Google Drive.
 
+## Progress ring
+
+Reading a file and syncing with Google Drive show a round badge (`js/ring.js`, plain SVG, no library). A down arrow turns into a wavy line while a white ring fills around the edge and the percentage sits underneath; the wave settles flat as it reaches 100%, then the line turns into a tick. If it fails, the badge turns red, shakes once and keeps a dash. It is used for each file on the Documents screen (plus a large ring under the list), for the Google Drive line in Settings and for the "checking Google Drive" note in the VSO order list. With "reduce motion" switched on it changes state without the movement.
+
 ## Google Drive sync
 
 Same sign-in and file as SA Hub (Google client ID and token Worker are public identifiers, not secrets). History and settings sync as one JSON file, `Data Loan Screening`, in the `SA Hub Data` folder. Report PDFs can optionally be saved in `Loan Screening Reports`.
@@ -65,6 +69,7 @@ npm run refresh  # fetch prices and rebates now
 | `js/report.js`, `js/pdfwrite.js` | The 3-page report and the PDF writer |
 | `js/drive.js`, `js/store.js` | Google Drive sync and local storage |
 | `js/vso.js` | VSO orders to customer name and price-list variant |
+| `js/ring.js` | The progress ring (reading and syncing: wave, tick, dash) |
 | `js/steps.js`, `js/result.js`, `js/sheets.js`, `js/app.js` | The screens |
 
 The sample documents use made-up names (SAMPLE CUSTOMER, SAMPLE BANK BERHAD). Third-party code in `vendor/` keeps its own licences.

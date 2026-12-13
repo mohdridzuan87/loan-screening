@@ -5,6 +5,7 @@ import * as Steps from './steps.js';
 import { localOrders, driveOrders, mergeOrders, matchGrade, niceName } from './vso.js';
 import { DEFAULT_CFG } from './scoring.js';
 import { esc, rm, fmtDate, toast, parseMoney } from './util.js';
+import { ringHtml, mountRings, setRing } from './ring.js';
 
 function open(title, html, label = 'Done') {
   const scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.setAttribute('role', 'dialog'); scrim.setAttribute('aria-label', title);
@@ -74,7 +75,7 @@ export function openSettings() {
       <div class="row stack"><label class="fld"><span>Phone</span><input class="in" data-sa="phone" value="${esc(p.phone)}" inputmode="tel" autocomplete="tel"></label>
       <label class="fld"><span>Branch</span><input class="in" data-sa="branch" value="${esc(p.branch)}"></label></div></div>
     <div class="card"><h2>Google Drive</h2><p class="sub">Your screening history and these settings sync across your devices. Documents are never uploaded. The sign-in is shared with SA Hub.</p>
-      <div class="drv" id="drvLine"><i></i><span id="drvTxt"></span></div>
+      <div class="drv" id="drvLine">${ringHtml({ key: 'drive', state: 'idle', p: 0, size: 'sm' })}<span id="drvTxt"></span></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" id="drvIn">Sign in with Google</button><button class="btn sm sec" id="drvSync">Sync now</button><button class="btn sm sec" id="drvOut">Disconnect</button></div>
       <label class="sw" style="margin-top:10px"><div><b>Save report PDFs to Drive</b><small>Each PDF you download is also saved in SA Hub Data / Loan Screening Reports.</small></div><span class="tg"><input type="checkbox" data-set="driveReports" ${s.driveReports ? 'checked' : ''}><i></i></span></label></div>
     <div class="card"><h2>Lender rules</h2><p class="sub">The thresholds behind the approval chance. Change them when a bank or Toyota Capital changes its rules.</p>
@@ -88,10 +89,11 @@ export function openSettings() {
   const line = () => {
     const i = Store.syncInfo(), on = window.Drive && Drive.connected();
     document.getElementById('drvLine').className = 'drv ' + (i.state === 'busy' ? 'busy' : i.state === 'err' ? 'err' : on ? 'ok' : '');
+    setRing('drive', i.state === 'busy' ? 'busy' : i.state === 'err' ? 'fail' : on ? 'done' : 'idle', -1);   // syncing has no percentage, so the ring turns instead
     document.getElementById('drvTxt').textContent = i.state === 'busy' ? (i.message || 'Syncing…') : i.message || (on ? `Connected${i.email ? ' as ' + i.email : ''}${i.last ? '. Last sync ' + new Date(i.last).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''}.` : 'Not connected.');
     document.getElementById('drvIn').hidden = !!on; document.getElementById('drvSync').hidden = !on; document.getElementById('drvOut').hidden = !on || window.self !== window.top;
   };
-  line(); sh.scrim._sync = line; window.addEventListener('ls:sync', line);
+  mountRings(b); line(); sh.scrim._sync = line; window.addEventListener('ls:sync', line);
   const info = () => { document.getElementById('dataInfo').textContent = `Toyota prices updated ${env.prices.updatedAt || 'n/a'}. Rebates: ${env.rebates.month || 'n/a'}.${env.meta.refreshedAt ? ' Checked by the 3-day refresh on ' + env.meta.refreshedAt.slice(0, 10) + '.' : ''}`; };
   info();
   b.addEventListener('input', e => {
@@ -140,7 +142,7 @@ export function openModelPicker() {
 const vsoDate = s => (/^\d{4}-\d{2}-\d{2}/.test(s || '') ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : s || '');
 export function openVso() {
   const sh = open('VSO order', '<p class="empty">Looking for your VSO orders…</p>', 'Cancel');
-  let all = localOrders(), note = '';
+  let all = localOrders(), note = null;   // note: { msg, fail } shown under the list with a ring
   const draw = () => {
     const t = (sh.body.querySelector('.srch') || {}).value || '';
     const words = t.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -149,14 +151,15 @@ export function openVso() {
     const body = rows.length ? rows.map(o => { const d = o.data;
       return `<button type="button" class="prow vrow" data-id="${esc(o.id)}"><span class="mt"><b>${esc(niceName(d.name) || 'No name yet')}</b><small>${esc(d.model_desc || 'No model yet')}${d.colour_desc ? ' · ' + esc(d.colour_desc) : ''}</small><small class="m">${esc([d.orderno, vsoDate(d.date)].filter(Boolean).join(' · '))}</small></span></button>`; }).join('')
       : `<p class="empty">${all.length ? 'No order matches that.' : 'No VSO orders found yet.<br>Create one in VSO Order, then come back.' + (window.Drive && Drive.connected() ? '' : '<br>Orders made on another phone show here once you sign in to Google Drive in Settings.')}</p>`;
-    sh.body.innerHTML = search + body + (note ? `<p class="fine">${esc(note)}</p>` : '');
+    sh.body.innerHTML = search + body + (note ? `<p class="fine lookup">${ringHtml({ key: 'vso', state: note.fail ? 'fail' : 'busy', p: -1, size: 'sm' })}<span>${esc(note.msg)}</span></p>` : '');
+    mountRings(sh.body);
     const q = sh.body.querySelector('.srch'); if (q && t) { q.focus(); q.setSelectionRange(t.length, t.length); }
   };
   draw();
   sh.body.addEventListener('input', e => { if (e.target.classList.contains('srch')) draw(); });
   if (window.Drive && Drive.connected()) {
-    note = 'Checking Google Drive for more orders…'; draw();
-    driveOrders().then(list => { all = mergeOrders(all, list); note = ''; }).catch(() => { note = 'Could not reach Google Drive. Showing the orders on this device.'; })
+    note = { msg: 'Checking Google Drive for more orders…' }; draw();
+    driveOrders().then(list => { all = mergeOrders(all, list); note = null; }).catch(() => { note = { msg: 'Could not reach Google Drive. Showing the orders on this device.', fail: true }; })
       .finally(() => { if (sh.scrim.isConnected) draw(); });
   }
   sh.body.addEventListener('click', e => {

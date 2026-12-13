@@ -5,6 +5,7 @@ import { readFile, closeOcr } from './extract.js';
 import { analyse, TYPES } from './parse.js';
 import { additionalIncome } from './scoring.js';
 import { EMP } from './report.js';
+import { ringHtml, mountRings, setRing } from './ring.js';
 
 const nf2 = new Intl.NumberFormat('en-MY', { maximumFractionDigits: 2 });
 const show = v => (v == null || v === '' ? '' : nf2.format(v));
@@ -109,15 +110,16 @@ export function view2() {
     <div class="acts"><button class="btn" data-act="pick">Choose files</button><button class="btn sec" data-act="cam">Take a photo</button></div>
     <div class="refrow"><button class="btn sec" data-act="pickref">${DOC}Add bank reference PDF</button><small>The existing monthly commitments and any additional income are read from it.</small></div></div>
   <div class="files" id="files">${filesHtml()}</div>
-  <div id="prog" hidden><div class="prog"><i id="progBar"></i></div><div class="hint" id="progTxt" role="status"></div></div>
+  <div id="prog" class="progbox" hidden>${ringHtml({ key: 'all', state: 'idle', p: 0, size: 'lg' })}<div class="hint" id="progTxt" role="status"></div></div>
   <div class="linkrow"><button data-act="sample">Try the sample documents</button><button data-act="manual">Skip and enter figures by hand</button></div>
   <p class="fine" style="margin-top:10px">Tip: use the most recent 3 months of payslips and 3 to 6 months of statements from the account that receives the salary. Include the CCRIS or CTOS report if you have it, because banks see it anyway.</p>`;
 }
+const ringOf = f => (f.status === 'reading' ? 'busy' : f.status === 'done' ? 'done' : f.status === 'error' ? 'fail' : 'idle');
 export function filesHtml() {
   if (!S.files.length) return '';
-  return S.files.map(f => `<div class="file fade-in"><div class="fi">${iconOf(f)}</div><div class="fm"><b>${esc(f.name)}${f.kind === 'bankref' ? ' <em class="kind">Bank reference</em>' : ''}</b><span class="${f.status === 'done' ? 'ok' : f.status === 'error' ? 'er' : ''}">${f.status === 'queued' ? size(f.size) : f.status === 'reading' ? 'Reading…' : f.status === 'error' ? esc(f.msg || 'Could not read') : `${f.pages} page${f.pages === 1 ? '' : 's'} read${f.ocr ? ' with OCR' : ''}`}</span></div><button class="rm" data-rm="${f.id}" aria-label="Remove ${esc(f.name)}">×</button></div>`).join('');
+  return S.files.map(f => `<div class="file fade-in"><div class="fi">${iconOf(f)}</div><div class="fm"><b>${esc(f.name)}${f.kind === 'bankref' ? ' <em class="kind">Bank reference</em>' : ''}</b><span class="${f.status === 'done' ? 'ok' : f.status === 'error' ? 'er' : ''}">${f.status === 'queued' ? size(f.size) : f.status === 'reading' ? 'Reading…' : f.status === 'error' ? esc(f.msg || 'Could not read') : `${f.pages} page${f.pages === 1 ? '' : 's'} read${f.ocr ? ' with OCR' : ''}`}</span></div>${ringHtml({ key: 'f' + f.id, state: ringOf(f), p: f.prog || 0 })}<button class="rm" data-rm="${f.id}" aria-label="Remove ${esc(f.name)}">×</button></div>`).join('');
 }
-export const renderFiles = () => { const el = document.getElementById('files'); if (el) el.innerHTML = filesHtml(); hooks.updateBar && hooks.updateBar(); };
+export const renderFiles = () => { const el = document.getElementById('files'); if (el) { el.innerHTML = filesHtml(); mountRings(el); } hooks.updateBar && hooks.updateBar(); };
 export function addFiles(list, kind) {
   const ok = [];
   for (const f of list) {
@@ -130,10 +132,12 @@ export function addFiles(list, kind) {
   if (ok.length) { S.files.push(...ok); S.analysed = false; renderFiles(); }
 }
 export const removeFile = id => { S.files = S.files.filter(f => f.id !== id); S.analysed = false; renderFiles(); };
-const setProg = (fr, txt) => {
-  const p = document.getElementById('prog'), b = document.getElementById('progBar'), t = document.getElementById('progTxt');
-  if (p) p.hidden = false; if (b) b.style.width = Math.round(fr * 100) + '%'; if (t && txt != null) t.textContent = txt;
+/* the big ring under the files: state is busy while reading, then done or fail */
+const setProg = (fr, txt, state = 'busy') => {
+  const p = document.getElementById('prog'), t = document.getElementById('progTxt');
+  if (p) p.hidden = false; setRing('all', state, fr); if (t && txt != null) t.textContent = txt;
 };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 export async function loadSample() {
   try {
     const r = await fetch('samples/combined-sample.pdf'); if (!r.ok) throw new Error('missing');
@@ -150,18 +154,27 @@ export async function readAll() {
   setProg(0, 'Starting…');
   let usedOcr = false;
   for (let i = 0; i < total; i++) {
-    const f = S.files[i]; f.status = 'reading'; renderFiles();
+    const f = S.files[i]; f.status = 'reading'; f.prog = 0; renderFiles();
+    const t0 = performance.now();
     try {
-      const pages = await readFile(f.file, { status: m => setProg((i) / total, m), progress: fr => setProg((i + fr) / total) });
+      const pages = await readFile(f.file, { status: m => setProg(i / total, m), progress: fr => { f.prog = fr; setRing('f' + f.id, 'busy', fr); setProg((i + fr) / total); } });
       if (f.kind) pages.forEach(p => { p.kind = f.kind; });   // a file added with "Add bank reference" is that document type
-      f.pages = pages.length; f.ocr = pages.some(p => p.via === 'ocr'); usedOcr ||= f.ocr; f.status = 'done'; S.pages.push(...pages);
+      f.pages = pages.length; f.ocr = pages.some(p => p.via === 'ocr'); usedOcr ||= f.ocr; f.status = 'done'; f.prog = 1; S.pages.push(...pages);
+      setRing('f' + f.id, 'busy', 1);
     } catch (e) { f.status = 'error'; f.msg = e && e.message ? e.message : 'Could not read this file'; }
+    await sleep(Math.max(0, 650 - (performance.now() - t0)));   // long enough to see the ring settle, as a tick or a dash
     renderFiles();
   }
   if (usedOcr) await closeOcr();
-  S.busy = false; setProg(1, '');
+  S.busy = false;
+  const failed = S.files.filter(f => f.status === 'error').length;
   const readable = S.pages.some(p => p.text.trim().length > 10);
-  if (!readable) { toast('No readable text was found. Try a clearer photo or a text PDF, or enter the figures by hand.'); hooks.updateBar && hooks.updateBar(); return false; }
+  if (!readable) {
+    setProg(S.files.filter(f => f.status === 'done').length / total, failed ? 'None of the files could be read.' : 'No readable text was found in these files.', 'fail');
+    toast('No readable text was found. Try a clearer photo or a text PDF, or enter the figures by hand.'); hooks.updateBar && hooks.updateBar(); return false;
+  }
+  if (failed) { setProg(1 - failed / total, `${total - failed} of ${total} files read. ${failed} could not be read.`, 'fail'); toast(`${failed} file${failed > 1 ? 's' : ''} could not be read. The rest were used.`); await sleep(1400); }
+  else { setProg(1, 'All files read.', 'done'); await sleep(550); }
   runAnalysis();
   return true;
 }

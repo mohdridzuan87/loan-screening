@@ -138,7 +138,6 @@ details.more[open] > summary { margin-bottom: 12px; }
 .file .fm span.ok { color: var(--good); } .file .fm span.er { color: var(--bad); }
 .file .rm { border: 0; background: none; color: var(--text3); width: 32px; height: 32px; border-radius: 50%; font-size: 22px; line-height: 1; }
 .file .rm:hover { background: var(--fill); }
-.prog { height: 6px; border-radius: 6px; background: var(--fill); overflow: hidden; margin: 12px 0 6px; } .prog i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .25s; }
 .checklist { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 @media (max-width: 420px) { .checklist { grid-template-columns: 1fr; } }
 .ck { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--fill); font-size: 14.5px; }
@@ -277,8 +276,7 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 
 .kind { font-style: normal; font-size: 11px; font-weight: 600; color: var(--accent2); background: var(--fill); padding: 2px 8px; border-radius: 980px; margin-left: 6px; vertical-align: 1px; }
 /* review: additional income status */
 .addst { margin-top: 10px; } .addst:empty { display: none; } .addst .note { margin-bottom: 0; }
-.drv { display: flex; align-items: center; gap: 10px; font-size: 15px; margin-bottom: 12px; } .drv i { width: 10px; height: 10px; border-radius: 50%; background: var(--text3); flex: none; } .drv.ok i { background: var(--good); } .drv.busy i { background: var(--accent); animation: pulse 1s infinite; } .drv.err i { background: var(--bad); }
-.rpt-top { display: flex; gap: 8px; flex-wrap: wrap; padding: 6px 16px 12px; }
+.drv { display: flex; align-items: center; gap: 10px; font-size: 15px; margin-bottom: 12px; }.rpt-top { display: flex; gap: 8px; flex-wrap: wrap; padding: 6px 16px 12px; }
 .rpt-body { background: #d2d2d7; padding: 14px 10px calc(24px + env(safe-area-inset-bottom)); overflow: auto; flex: 1; border-radius: 0 0 0 0; }
 @media (prefers-color-scheme: dark) { .rpt-body { background: #2c2c2e; } }
 .sheet-wrap { margin: 0 auto 14px; position: relative; box-shadow: 0 6px 24px rgba(0, 0, 0, .22); border-radius: 3px; background: #fff; overflow: hidden; }
@@ -293,3 +291,25 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 
 .export-root { position: fixed; left: -10000px; top: 0; width: 794px; z-index: -1; }
 
 @media (max-width: 400px) { .seg span { font-size: 13.5px; padding: 9px 2px; } .brand { font-size: 16px; gap: 7px; } .hubl { padding: 6px 10px; font-size: 13px; } .nav-act { gap: 0; } }
+
+/* progress ring (js/ring.js): arrow, wave with percentage, tick, red dash */
+.ring { --rs: 36px; display: inline-block; width: var(--rs); height: var(--rs); flex: none; vertical-align: middle; }
+.ring.sm { --rs: 24px; } .ring.lg { --rs: 88px; }
+.ring svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.ring .rg-bg { fill: var(--accent); transition: fill .35s; }
+.ring[data-st="fail"] .rg-bg { fill: var(--bad); }
+.ring.sm[data-st="idle"] .rg-bg { fill: var(--text3); }
+.ring .rg-track { fill: none; stroke: rgba(255, 255, 255, .3); stroke-width: 3; }
+.ring .rg-arc { fill: none; stroke: #fff; stroke-width: 3.6; stroke-linecap: round; }
+.ring .rg-glyph { fill: none; stroke: #fff; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+.ring .rg-pct { display: none; fill: #fff; font: 600 8.5px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; }
+.ring.lg .rg-pct { display: block; }
+.ring.sm .rg-track, .ring.sm .rg-arc { stroke-width: 5.5; } .ring.sm .rg-glyph { stroke-width: 6; }
+.ring.shake { animation: rgshake .5s; } .ring.pop { animation: rgpop .45s; }
+@keyframes rgshake { 20% { transform: translateX(-3px); } 40% { transform: translateX(3px); } 60% { transform: translateX(-2px); } 80% { transform: translateX(2px); } }
+@keyframes rgpop { 40% { transform: scale(1.12); } }
+.file .ring { margin-right: -2px; }
+.progbox { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 14px 0 4px; text-align: center; }
+.progbox .hint { margin: 0; }
+.drv .ring { margin-right: -2px; }
+p.lookup { display: flex; align-items: center; gap: 10px; }

@@ -3,7 +3,7 @@
    vendor/ (pdf.js, OCR engine and language data, html2canvas): cache first, because the files never change. */
 const V = 'loan-screening-v1';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/report.css', 'js/app.js', 'js/state.js', 'js/steps.js', 'js/result.js', 'js/sheets.js', 'js/store.js',
-  'js/scoring.js', 'js/parse.js', 'js/extract.js', 'js/report.js', 'js/charts.js', 'js/insights.js', 'js/pdfwrite.js', 'js/vso.js', 'js/util.js', 'js/drive.js', 'js/config.js',
+  'js/scoring.js', 'js/parse.js', 'js/extract.js', 'js/report.js', 'js/charts.js', 'js/insights.js', 'js/pdfwrite.js', 'js/vso.js', 'js/util.js', 'js/drive.js', 'js/config.js', 'js/ring.js',
   'data/prices.json', 'data/rebates.json', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

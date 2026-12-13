@@ -5,7 +5,7 @@
   "description": "Loan Screening: free, on-device car loan pre-screening for Toyota sales advisors (no API key).",
   "type": "module",
   "scripts": {
-    "test": "node tests/scoring.test.mjs && node tests/parse.test.mjs && node tests/vso.test.mjs",
+    "test": "node tests/scoring.test.mjs && node tests/parse.test.mjs && node tests/vso.test.mjs && node tests/ring.test.mjs",
     "samples": "node scripts/make-samples.mjs",
     "serve": "node serve.cjs",
     "refresh": "node scripts/refresh-data.mjs"
