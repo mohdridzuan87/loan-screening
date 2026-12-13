@@ -1,5 +1,5 @@
 /* History and Settings sheets. */
-import { S, env, hooks, adopt, refreshCfg, loadData, syncLoan, modelGroups, rebateFor, saveDraftSoon } from './state.js';
+import { S, env, hooks, refreshCfg, loadData, syncLoan, modelGroups, rebateFor, saveDraftSoon, openRecord, savedList } from './state.js';
 import * as Store from './store.js';
 import * as Steps from './steps.js';
 import { localOrders, driveOrders, mergeOrders, matchGrade, niceName } from './vso.js';
@@ -10,32 +10,37 @@ function open(title, html, label = 'Done') {
   const scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.setAttribute('role', 'dialog'); scrim.setAttribute('aria-label', title);
   scrim.innerHTML = `<div class="sheetm"><header><h2>${esc(title)}</h2><button class="btn ghost sm" data-close>${label}</button></header><div class="body">${html}</div></div>`;
   document.body.appendChild(scrim);
-  const close = () => { scrim.remove(); document.removeEventListener('keydown', onKey); window.removeEventListener('ls:sync', scrim._sync || (() => {})); };
+  const closers = [];
+  const close = () => { scrim.remove(); document.removeEventListener('keydown', onKey); window.removeEventListener('ls:sync', scrim._sync || (() => {})); closers.splice(0).forEach(f => f()); };
   const onKey = e => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', onKey);
   scrim.addEventListener('click', e => { if (e.target === scrim || e.target.closest('[data-close]')) close(); });
-  return { scrim, close, body: scrim.querySelector('.body') };
+  return { scrim, close, body: scrim.querySelector('.body'), onClose: f => closers.push(f) };
 }
 
 /* ---------------- history ---------------- */
-const TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/></svg>';
 export function openHistory() {
-  const sh = open('History', '');
+  const sh = open('Saved screenings', '<div class="srchw" hidden><input class="in srch" type="search" placeholder="Search name or model" autocomplete="off" aria-label="Search saved screenings"></div><div id="hl"></div>');
+  const wrap = sh.body.querySelector('.srchw'), q = sh.body.querySelector('.srch'), list = sh.body.querySelector('#hl');
   const draw = () => {
-    const rows = Store.loadHistory().filter(r => r && r.snap && r.customer && r.model);
-    sh.body.innerHTML = rows.length ? rows.map(r => `<div class="hist" data-id="${esc(r.id)}" role="button" tabindex="0"><div class="hs" style="background:${esc(r.snap.color || '#0071e3')}">${esc(r.snap.score)}</div>
-      <div class="hm"><b>${esc(r.customer.name || 'Customer')}</b><span>${esc(r.model.name || 'Custom price')} · ${rm(+r.snap.price || 0)}</span><span>${esc(fmtDate(r.updatedAt))}</span></div>
-      <div class="hp"><b>Banks ${esc(r.snap.bank)}%</b>Toyota ${esc(r.snap.toyota)}%</div><button class="ib" data-del="${esc(r.id)}" aria-label="Delete ${esc(r.customer.name || 'screening')}">${TRASH}</button></div>`).join('')
-      : '<p class="empty">No screenings yet. A screening is saved here when you reach the result.<br>History syncs through Google Drive when you are signed in.</p>';
+    const all = savedList(), t = q.value.trim().toLowerCase();
+    wrap.hidden = all.length <= 5;
+    const rows = t ? all.filter(r => `${r.customer.name} ${r.model.name} ${fmtDate(r.updatedAt)}`.toLowerCase().includes(t)) : all;
+    list.innerHTML = rows.length ? rows.map(r => Steps.histRow(r, true)).join('')
+      : all.length ? '<p class="empty">Nothing matches that search.</p>'
+        : '<p class="empty">No saved screenings yet. A screening is saved here when you reach the result.<br>The list syncs through Google Drive when you are signed in.</p>';
   };
   draw();
+  q.addEventListener('input', draw);
+  const onData = () => draw();
+  window.addEventListener('ls:data', onData);
+  sh.onClose(() => window.removeEventListener('ls:data', onData));
   sh.body.addEventListener('click', e => {
     const del = e.target.closest('[data-del]');
-    if (del) { e.stopPropagation(); if (confirm('Delete this screening from History?')) { Store.deleteRecord(del.dataset.del); draw(); } return; }
+    if (del) { e.stopPropagation(); if (confirm('Delete this screening from the saved list?')) { Store.deleteRecord(del.dataset.del); draw(); } return; }
     const row = e.target.closest('.hist'); if (!row) return;
-    const r = Store.loadHistory().find(x => x.id === row.dataset.id); if (!r) return;
-    adopt({ step: 4, reached: 4, ts: r.createdAt, customer: r.customer, model: r.model, rebateOn: !!r.rebateOn, depAuto: false, loan: r.loan, profile: r.profile, evidence: {}, notes: [], analysed: true, recordId: r.id, baseLoan: r.baseLoan || null });
-    sh.close(); hooks.go(4, true);
+    const r = savedList().find(x => x.id === row.dataset.id); if (!r) return;
+    sh.close(); openRecord(r);
   });
   sh.body.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('hist')) { e.preventDefault(); e.target.click(); } });
 }
@@ -58,6 +63,7 @@ const RULES = [
   ['ltvBonusMax', 'Smaller loan bonus (most)', 'pts', 'Approval points added when the loan is 30 points or more below the usual margin: less risk for the lender.'],
   ['rateRelief', 'Better rate example', '%', 'Flat rate a lender may take off a smaller loan. Only used for the example saving, never counted as a promise.'],
   ['varRecognition', 'Overtime, commission, bonus counted', '%', ''],
+  ['addRecognition', 'Additional income counted (when valid)', '%', 'Rental, commission or part-time income. Counted only when the customer can show proof, or it appears in the bank statement.'],
   ['seRecognition', 'Self-employed: share of money in counted', '%', ''],
   ['targetProb', 'Target for "approved with confidence"', '%', 'The recommendations aim for this.']
 ];

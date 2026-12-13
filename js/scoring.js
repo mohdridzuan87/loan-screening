@@ -25,7 +25,8 @@ export const DEFAULT_CFG = {
   rateRelief: 0.1,      // flat % p.a. a lender may take off a low-margin loan; only used for the example saving, never counted as a promise
   seRecognition: 20,    // self-employed: % of average monthly inflows counted as income
   varRecognition: 50,   // % of overtime / commission / bonus counted as income
-  targetProb: 80        // "approved with confidence" target used by recommendations
+  addRecognition: 70,   // % of additional income (rental, commission, part-time) counted, only when it is valid: proof shown or seen in the bank statement
+  targetProb: 80       // "approved with confidence" target used by recommendations
 };
 
 /* CTOS-style bands (public figures: Poor 300-528, Low 529-650, Fair 651-696, Good 697-717, Very Good 718-743, Excellent 744-850) */
@@ -48,10 +49,10 @@ export function emptyProfile() {
   return {
     employment: 'salaried',          // salaried | fresh_grad | self_employed
     tenureMonths: 24, confirmed: true,
-    income: { basic: 0, fixed: 0, variable: 0, statutory: 0, loanDeductions: 0, net: 0 },
+    income: { basic: 0, fixed: 0, variable: 0, statutory: 0, loanDeductions: 0, net: 0, additional: 0, additionalProof: false },
     se: { avgInflows: 0, declaredNet: 0 },
     bank: { present: false, months: 0, avgBalance: 0, minBalance: 0, avgCredits: 0, salaryMatches: null,
-            unlistedDebits: 0, returned: false, gambling: false, overdraft: false },
+            unlistedDebits: 0, returned: false, gambling: false, overdraft: false, otherCredits: [] },
     credit: { verified: false, hasHistory: true, ctos: 0, commitments: 0, arrears: 0, saa: false, facilities: 0, bankRefOk: null, accountAgeMonths: 0 },
     docs: { payslips: 0, statementMonths: 0, credit: false, bankRef: false }
   };
@@ -80,18 +81,44 @@ export function principalFor(monthly, ratePct, years) {
   return (monthly * years * 12) / (1 + (ratePct / 100) * years);
 }
 
+/* ---------- additional income (rental, commission, part-time) ---------- */
+/* It is counted only when it is valid: the customer can show proof, or the same kind of credit is seen in the bank statement.
+   bank.otherCredits holds the non-salary credits of the statement as { m: yyyymm, a: amount, k: 1 when the description names an income source }. No descriptions are kept. */
+function traceCredits(list, months, amount) {
+  const credits = Array.isArray(list) ? list : [];
+  if (!(amount > 0) || !credits.length) return { hits: 0, months: Math.max(0, num(months)), traced: false };
+  const tol = Math.max(50, amount * 0.2), byMonth = new Map();
+  for (const c of credits) { if (!byMonth.has(c.m)) byMonth.set(c.m, []); byMonth.get(c.m).push(c); }
+  let hits = 0;
+  for (const cs of byMonth.values()) {
+    const single = cs.some(c => Math.abs(num(c.a) - amount) <= tol);
+    const named = cs.filter(c => c.k).reduce((s, c) => s + num(c.a), 0) >= amount * 0.8;
+    if (single || named) hits++;
+  }
+  const n = Math.max(num(months), byMonth.size);
+  return { hits, months: n, traced: n > 0 && hits >= Math.max(1, Math.ceil(n * 0.6)) };
+}
+export function additionalIncome(p, cfg = DEFAULT_CFG) {
+  p = normalizeProfile(p);
+  const amount = Math.max(0, num(p.income.additional)), proof = !!p.income.additionalProof;
+  const t = p.bank.present ? traceCredits(p.bank.otherCredits, p.bank.months, amount) : { hits: 0, months: 0, traced: false };
+  const valid = amount > 0 && (proof || t.traced), pct = num(cfg.addRecognition ?? DEFAULT_CFG.addRecognition);
+  return { amount, proof, traced: t.traced, hits: t.hits, months: t.months, valid, pct, counted: valid ? amount * (pct / 100) : 0 };
+}
+
 /* ---------- income and commitments ---------- */
 export function recognizedIncome(p, cfg = DEFAULT_CFG) {
   p = normalizeProfile(p);
+  const extra = additionalIncome(p, cfg).counted;
   if (p.employment === 'self_employed') {
-    if (p.se.declaredNet > 0) return num(p.se.declaredNet);
-    return num(p.se.avgInflows) * (cfg.seRecognition / 100);
+    if (p.se.declaredNet > 0) return num(p.se.declaredNet) + extra;
+    return num(p.se.avgInflows) * (cfg.seRecognition / 100) + extra;
   }
   const i = p.income;
   if (i.basic > 0 || i.fixed > 0) {
-    return Math.max(0, num(i.basic) + num(i.fixed) + num(i.variable) * (cfg.varRecognition / 100) - num(i.statutory));
+    return Math.max(0, num(i.basic) + num(i.fixed) + num(i.variable) * (cfg.varRecognition / 100) - num(i.statutory)) + extra;
   }
-  return Math.max(0, num(i.net)); // only the net pay was readable
+  return Math.max(0, num(i.net)) + extra; // only the net pay was readable
 }
 export function commitments(p) {
   p = normalizeProfile(p);
@@ -523,6 +550,19 @@ export function recommend(p, loan, cfg = DEFAULT_CFG, prices = {}) {
       const r = approval(p, { ...loan, deposit: dep }, cfg);
       act('deposit-terms', 'low', `Consider a bigger deposit of ${rm(dep)}`, `${depositWhy(base, r, base.best.route)} ${TERMS_LINE}`, r, { apply: { deposit: r.deposit } });
     }
+  }
+
+  /* additional income: counted only when valid (proof shown, or seen in the bank statement) */
+  const ai = additionalIncome(p, cfg);
+  if (ai.amount > 0 && !ai.valid) {
+    const r = approval({ ...p, income: { ...p.income, additionalProof: true } }, loan, cfg), k = r.best.route;
+    const gain = r.best.prob - base.best.prob;
+    act('add-proof', gain >= 5 ? 'high' : 'medium', `Show proof of the additional income (${rm(ai.amount)} a month)`,
+      `It is not counted yet. With proof, ${rm(ai.counted || ai.amount * ai.pct / 100)} a month is counted: recognised income rises from ${rm(base.income)} to ${rm(r.income)} and the DSR moves from ${base.bank.dsr < 900 ? base.bank.dsr.toFixed(0) : 'n/a'}% to ${r.bank.dsr < 900 ? r.bank.dsr.toFixed(0) : 'n/a'}%. `
+      + 'Proof can be a tax return, a tenancy agreement, a commission statement, or the same credit in 3 months of bank statements.', r, { gain });
+  } else if (ai.valid && !ai.traced) {
+    act('add-bring', 'low', 'Bring the proof of the additional income',
+      `${rm(ai.counted)} a month of additional income is counted because the customer can show proof. It does not appear in the bank statement, so bring the tax return, tenancy agreement or commission statement.`);
   }
 
   /* quality and documentation actions */

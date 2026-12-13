@@ -2,7 +2,7 @@
    buildReport() returns HTML. makePdf() paints each sheet with html2canvas and packs the JPEGs into a PDF (no server). */
 import { esc, rm, rm2, pct, fmtDate } from './util.js';
 import { gauge, probBar, probColor, dsrMeter, bandScale, pillarBar } from './charts.js';
-import { PILLARS, normalizeProfile, commitments } from './scoring.js';
+import { PILLARS, normalizeProfile, commitments, additionalIncome } from './scoring.js';
 import { insights, bringList } from './insights.js';
 import { jpegsToPdf, dataUrlToBytes } from './pdfwrite.js';
 
@@ -57,9 +57,11 @@ const row = (label, val, cls = '') => `<tr class="${cls}"><td>${label}</td><td>$
 function page2(ctx) {
   const { result: R, cfg } = ctx, ap = R.approval, p = normalizeProfile(ctx.profile), com = commitments(p), i = p.income;
   const se = p.employment === 'self_employed';
+  const ai = additionalIncome(p, cfg);
   const incomeRows = se
     ? [row('Average monthly money in (statements)', rm(p.se.avgInflows)), p.se.declaredNet > 0 ? row('Declared net business income', rm(p.se.declaredNet)) : row(`Recognised at ${cfg.seRecognition}% of money in`, rm(p.se.avgInflows * cfg.seRecognition / 100))]
     : [row('Basic salary', rm(i.basic)), row('Fixed allowances', rm(i.fixed)), row(`Overtime, commission, bonus (average, ${cfg.varRecognition}% counted)`, rm(i.variable * cfg.varRecognition / 100)), row('Less statutory deductions (EPF, SOCSO, EIS, tax)', '-' + rm(i.statutory))];
+  if (ai.amount > 0) incomeRows.push(ai.valid ? row(`Additional income of ${rm(ai.amount)} (${ai.pct}% counted, ${ai.traced ? 'seen in the statement' : 'proof shown'})`, rm(ai.counted)) : row(`Additional income of ${rm(ai.amount)}: not counted, no proof yet`, rm(0)));
   const zn = (a, b) => [{ to: a, color: '#34c759' }, { to: b, color: '#ffcc00' }, { to: 90, color: '#ff3b30' }];
   const mk = (dsr, z, name, sub) => `<div class="mrow"><div class="ml"><b>${esc(name)}<small>${esc(sub)}</small></b><span>${dsr > 900 ? 'n/a' : dsr.toFixed(0) + '%'}</span></div>${dsrMeter(Math.min(dsr, 90), z, [{ at: z[0].to, text: z[0].to + '%' }, { at: z[1].to, text: z[1].to + '%' }])}</div>`;
   const doc = (label, ok, detail) => `<div class="doc ${ok ? 'ok' : 'no'}"><i>${ok ? '✓' : '–'}</i><div><b>${label}</b><span>${esc(detail)}</span></div></div>`;
@@ -69,7 +71,7 @@ function page2(ctx) {
     <div class="two">
       <div><h2>Recognised monthly income</h2><table class="tb">${incomeRows.join('')}${row('<b>Recognised income</b>', '<b>' + rm(ap.income) + '</b>', 'tot')}</table></div>
       <div><h2>Monthly commitments</h2><table class="tb">
-        ${row('Credit report',p.credit.verified || com.bureau ? rm(com.bureau) : 'not supplied')}
+        ${row('Credit report or bank reference', p.credit.verified || com.bureau ? rm(com.bureau) : 'not supplied')}
         ${row('Payslip loan deductions', rm(com.payslip))}
         ${row('Recurring debits in bank statements', rm(com.bank))}
         ${row('Counted (highest of report and payslip + bank)', rm(ap.existing), 'tot')}

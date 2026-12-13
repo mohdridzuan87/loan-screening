@@ -25,6 +25,19 @@ A higher deposit counts in three ways, in the engine, the What-if panel and the 
 
 Step 1 has a **VSO order** button. It lists the advisor's orders from the VSO Order app (same site storage on this device, plus the `Data VSO Order` file in Google Drive when signed in; read only) and fills the customer name and the car variant. The VSO variant text (for example `COROLLA 1.8G A/T`) is matched to the Toyota price list in `js/vso.js`; if a variant is not in the price list (GR86, BZ4X and so on) the name is still filled and the price is typed by hand. `tests/vso.test.mjs` checks all 42 VSO variants.
 
+## Bank reference, commitments and additional income
+
+On the Documents screen, **Add bank reference PDF** marks that file as a bank reference, so it is read as one even if the wording is unusual. From it the app reads:
+
+- **Existing monthly commitments**: the monthly instalment of each facility (a table with an instalment column, or one line per facility such as "Housing loan, monthly instalment RM1,850"), or a stated total. The higher of this and the credit report is used, never the two added together.
+- **Additional income**: rental, commission, dividend, part-time or "additional income" lines (yearly figures are divided by 12).
+
+Additional income is counted only when it is **valid**: the customer can show proof (switch on the toggle on the Review screen), or the same credit is seen in the bank statement (a credit within 20% of the amount, or credits whose description names an income source such as rental or commission, in at least 60% of the statement months). It is then counted at `addRecognition` (70% by default, changeable in Settings). Until then it is shown as not counted, and the plan asks for proof. Only the amounts of the other credits are kept in the saved figures, never their descriptions.
+
+## Saved screenings
+
+The Loan screen shows the latest saved screenings and a **New** button. **See all** opens the full list with search. A screening is saved when it reaches the result, and the list syncs through Google Drive.
+
 ## Google Drive sync
 
 Same sign-in and file as SA Hub (Google client ID and token Worker are public identifiers, not secrets). History and settings sync as one JSON file, `Data Loan Screening`, in the `SA Hub Data` folder. Report PDFs can optionally be saved in `Loan Screening Reports`.

@@ -4,7 +4,7 @@
    Parsers are rule-based (labels in English and Bahasa Malaysia). Real documents vary, so every value is
    shown to the advisor for checking before it is used. */
 
-import { emptyProfile } from './scoring.js';
+import { emptyProfile, additionalIncome } from './scoring.js';
 
 const MON = { jan: 1, feb: 2, mar: 3, mac: 3, apr: 4, may: 5, mei: 5, jun: 6, jul: 7, aug: 8, ogo: 8, sep: 9, oct: 10, okt: 10, nov: 11, dec: 12, dis: 12 };
 export const monthNum = s => MON[String(s).slice(0, 3).toLowerCase()] || 0;
@@ -216,6 +216,8 @@ const RETURNED_RE = /RETURN(?:ED)?\s*(?:CHQ|CHEQUE)|CHQ\s*RTN|CHEQUE\s*RETURN|IN
 const GAMBLING_RE = /\b(?:TOTO|MAGNUM\s*4D|DAMACAI|GD\s*LOTTO|LOTTO|CASINO|1XBET|BET365|SPORTSBET|SBOBET|M8BET|MEGA888|918KISS|KISS918|PUSSY888|LIVE22|JOKER123)\b/i;
 const UNLICENSED_RE = /\bAH\s*LONG\b|LOAN\s*SHARK|PINJAMAN\s*TIDAK\s*BERLESEN/i;
 const SALARY_RE = /SALARY|GAJI|PAYROLL|WAGES|\bSAL\b|PAY\s*ROLL/i;
+/* credits whose description names an income source (used to trace additional income in the statement) */
+const INCOME_SRC_RE = /\bRENT(?:AL)?\b|SEWA|COMMISSION|KOMISEN|DIVIDEN?D?|BONUS|ALLOWANCE|ELAUN|FREELANCE|PART\s*TIME|HONORARIUM|CONSULT|PAYOUT|PENDAPATAN|INCOME/i;
 const CREDIT_HINT = /\b(?:CR|IBG\s*CR|CREDIT|DEPOSIT|TRANSFER\s*FROM|TRF\s*FROM|FROM|INWARD|PROFIT|INTEREST|DIVIDEND|REFUND|REVERSAL|SALARY|GAJI)\b/i;
 const DEBIT_HINT = /\b(?:DR|DEBIT|WITHDRAW\w*|ATM|POS|PURCHASE|PAYMENT|PYMT|CHARGE|FEE|CHQ|CHEQUE|TRANSFER\s*TO|TRF\s*TO|FPX|BILL|INSTALMENT|INSTALLMENT|LOAN)\b/i;
 const median = a => { const s = [...a].sort((x, y) => x - y), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : 0; };
@@ -286,13 +288,17 @@ export function parseStatements(pages, opts = {}) {
   const avgEnd = ends.length ? mean(ends) : (closeBal ?? 0);
 
   // salary credits
-  const salaryRows = [];
+  const salaryRows = [], salaryPicked = new Set();
   for (const m of months) {
     const credits = tx.filter(r => r.ym === m.ym && r.dir === 'c');
     let pick = credits.filter(r => SALARY_RE.test(r.desc)).sort((a, b) => b.amt - a.amt)[0];
     if (!pick) pick = credits.filter(r => r.amt >= 800).sort((a, b) => b.amt - a.amt)[0];
-    if (pick) salaryRows.push({ ym: m.ym, amount: pick.amt, desc: pick.desc, labelled: SALARY_RE.test(pick.desc) });
+    if (pick) { salaryRows.push({ ym: m.ym, amount: pick.amt, desc: pick.desc, labelled: SALARY_RE.test(pick.desc) }); salaryPicked.add(pick); }
   }
+  /* the other credits (everything except the salary credit of each month): kept as amounts only, no descriptions */
+  const monthSet = new Set(months.map(m => m.ym));
+  const otherCredits = tx.filter(r => r.dir === 'c' && monthSet.has(r.ym) && !salaryPicked.has(r) && r.amt >= 50)
+    .slice(0, 150).map(r => ({ m: r.ym, a: Math.round(r.amt * 100) / 100, k: INCOME_SRC_RE.test(r.desc) ? 1 : 0 }));
   let salaryMatches = null;
   if (opts.net > 0 && salaryRows.length) {
     const hits = salaryRows.filter(s => Math.abs(s.amount - opts.net) <= Math.max(100, opts.net * 0.08)).length;
@@ -327,7 +333,7 @@ export function parseStatements(pages, opts = {}) {
     present: tx.length > 0, rows: tx.length, months: months.length, monthKeys: months.map(m => m.ym),
     bank: bankName(all), avgBalance: Math.round(avgEnd), minBalance: Math.round(minBalance),
     avgCredits: Math.round(mean(months.map(m => m.credits))), avgDebits: Math.round(mean(months.map(m => m.debits))),
-    salaryRows, salaryMatches, recurring, unlistedDebits: Math.round(unlistedDebits),
+    salaryRows, salaryMatches, otherCredits, recurring, unlistedDebits: Math.round(unlistedDebits),
     returned, gambling, overdraft, openBal, closeBal,
     quality: tx.length ? Math.round((resolved / tx.length) * 100) / 100 : 0, byBalance: tx.length ? byBalance / tx.length : 0
   };
@@ -365,11 +371,13 @@ export function parseCredit(pages) {
   if (digitRows.length) { r.arrearsFound = true; r.arrears = Math.min(3, Math.max(...digitRows.flatMap(m => m[0].match(/\d/g).map(Number)))); }
 
   // facilities: map money columns using the header order
-  const head = lines.findIndex(l => /(?:install?ment|ansuran)/i.test(l) && /(?:limit|outstanding|facility|baki)/i.test(l));
+  // (a bank reference has its own facility list, read by parseBankRef, so its pages are not mixed in here)
+  const fl = pages.filter(p => p.type !== 'bankref').flatMap(p => p.lines);
+  const head = fl.findIndex(l => /(?:install?ment|ansuran)/i.test(l) && /(?:limit|outstanding|facility|baki)/i.test(l));
   if (head >= 0) {
-    const h = lines[head];
+    const h = fl[head];
     const cols = [...h.matchAll(/limit|outstanding|install?ment(?:\s*amount)?|ansuran|baki/gi)].map(m => (/limit/i.test(m[0]) ? 'limit' : /outstanding|baki/i.test(m[0]) ? 'outstanding' : 'inst'));
-    for (const l of lines.slice(head + 1)) {
+    for (const l of fl.slice(head + 1)) {
       if (/conduct|legal|akpk/i.test(l) && !/hire|housing|personal|card|loan|financ|overdraft/i.test(l)) continue;
       if (!/hire\s*purchase|housing|mortgage|personal|credit\s*card|card|loan|financ|overdraft|leasing|term|ptptn|asb|pembiayaan/i.test(l)) continue;
       const t = moneyTokens(l).map(x => x.v);
@@ -395,7 +403,69 @@ export function parseCredit(pages) {
   return r;
 }
 
+/* ---------------- bank reference: monthly commitments and additional income ---------------- */
+const FAC_RE = /housing|home\s*loan|mortgage|hire\s*purchase|\bhp\b|car\s*loan|vehicle|auto\s*(?:loan|financ)|personal\s*(?:loan|financ)|term\s*(?:loan|financ)|overdraft|credit\s*card|\bcard\b|ptptn|\basb\b|asnb|pembiayaan|pinjaman|rumah|kenderaan|sewa\s*beli|kad\s*kredit|financing|\bloan\b|leasing/i;
+const INST_RE = /instal?ments?|ansuran|repayments?|bayaran\s*bulanan|monthly\s*(?:payment|commitment)|minimum\s*payment|komitmen/i;
+const COMMIT_TOTAL_RE = /total\s*(?:monthly\s*)?(?:commitments?|instal?ments?|repayments?|obligations?)|jumlah\s*(?:komitmen|ansuran|bayaran)/i;
+const ARREARS_RE = /arrears|tunggakan|overdue/i;
+const COL_RE = /(?:credit\s*)?limit|outstanding(?:\s*balance)?|balance|baki|(?:monthly\s*)?(?:instal?ments?|repayments?)(?:\s*amount)?|ansuran(?:\s*bulanan)?|minimum\s*payment/gi;
+const ADD_INC_RE = /(?:additional|other|extra|secondary|supplementary|side)\s*(?:monthly\s*)?income|pendapatan\s*(?:tambahan|lain|sampingan)|rental\s*income|rent(?:al)?\s*received|pendapatan\s*sewa|hasil\s*sewa|commission|komisen|dividend|dividen|part[\s-]*time|freelance/i;
+const ADD_TOTAL_RE = /total\s*(?:additional|other|extra)\s*(?:monthly\s*)?income|jumlah\s*pendapatan\s*(?:tambahan|lain)/i;
+const PER_YEAR_RE = /annual|yearly|per\s*(?:annum|year)|a\s*year|\/\s*year|\bp\.a\b|tahunan|setahun/i;
+const PER_QTR_RE = /quarter|suku\s*tahun/i;
+const labelBefore = (l, i) => l.slice(0, i).replace(/\s*RM\s*$/i, '').replace(/[:\-–|\s]+$/, '').replace(/\s+/g, ' ').trim().slice(0, 48);
+const afterMatch = (l, m) => moneyTokens(l).filter(t => t.idx >= m.index);
+
+/* Reads a bank reference letter or facility list. Wording differs between banks, so the advisor checks the figures on the Review screen. */
+export function parseBankRef(pages) {
+  const lines = pages.flatMap(p => p.lines);
+  const r = { commitRows: [], commitTotal: 0, commitments: 0, addRows: [], addTotal: 0, additional: 0, found: false };
+  const used = new Set();
+
+  // 1. a table with a monthly instalment column
+  const head = lines.findIndex(l => INST_RE.test(l) && !moneyTokens(l).length && /limit|outstanding|balance|baki|facility|fasiliti|jenis|type/i.test(l));
+  if (head >= 0) {
+    const cols = [...lines[head].matchAll(COL_RE)].map(m => (INST_RE.test(m[0]) || /ansuran/i.test(m[0]) ? 'inst' : 'o'));
+    const ii = cols.indexOf('inst');
+    if (ii >= 0) {
+      for (let i = head + 1; i < lines.length; i++) {
+        const l = lines[i];
+        if (COMMIT_TOTAL_RE.test(l) || ADD_TOTAL_RE.test(l)) break;
+        const t = moneyTokens(l);
+        if (r.commitRows.length && !t.length && l.length > 50) break;      // prose after the table
+        if (!FAC_RE.test(l) || !t.length || ARREARS_RE.test(l)) continue;
+        const v = t.length === cols.length ? t[ii].v : ii === cols.length - 1 ? t[t.length - 1].v : t[Math.min(ii, t.length - 1)].v;
+        r.commitRows.push({ label: labelBefore(l, t[0].idx) || 'Facility', amount: v }); used.add(i);
+      }
+    }
+  }
+  // 2. one line per facility: "Housing loan, monthly instalment RM 1,850.00"
+  lines.forEach((l, i) => {
+    if (used.has(i) || !INST_RE.test(l) || ARREARS_RE.test(l)) return;
+    const m = l.match(INST_RE), t = afterMatch(l, m);
+    if (!t.length) return;
+    if (COMMIT_TOTAL_RE.test(l)) { r.commitTotal = Math.max(r.commitTotal, t[0].v); return; }
+    r.commitRows.push({ label: labelBefore(l, m.index) || 'Facility', amount: t[0].v });
+  });
+  r.commitments = Math.max(r.commitTotal, r.commitRows.reduce((s, x) => s + x.amount, 0));
+
+  // additional income
+  lines.forEach(l => {
+    const tot = l.match(ADD_TOTAL_RE);
+    if (tot) { const t = afterMatch(l, tot); if (t.length) r.addTotal = Math.max(r.addTotal, t[0].v); return; }
+    const m = l.match(ADD_INC_RE);
+    if (!m || INST_RE.test(l)) return;
+    const t = afterMatch(l, m); if (!t.length) return;
+    const per = PER_YEAR_RE.test(l) ? 12 : PER_QTR_RE.test(l) ? 3 : 1;
+    r.addRows.push({ label: labelBefore(l, t[0].idx) || 'Additional income', amount: t[0].v / per });
+  });
+  r.additional = Math.max(r.addTotal, r.addRows.reduce((s, x) => s + x.amount, 0));
+  r.found = r.commitments > 0 || r.additional > 0;
+  return r;
+}
+
 /* ---------------- everything together ---------------- */
+const rmTxt = v => 'RM' + Math.round(v).toLocaleString('en-MY');
 const monthsBetween = (a, b) => (b.y - a.y) * 12 + (b.m - a.m);
 export function analyse(allPages, opts = {}) {
   const pages = classifyAll(allPages).map((p, i) => (opts.types && opts.types[i] ? { ...p, type: opts.types[i] } : p));
@@ -410,7 +480,7 @@ export function analyse(allPages, opts = {}) {
   p.employment = opts.employment || 'salaried';
   if (latest) {
     const n = Math.min(3, slips.length), recent = slips.slice(-n);
-    p.income = { basic: latest.basic, fixed: Math.round(latest.fixed), variable: Math.round(mean(recent.map(s => s.var))), statutory: Math.round(latest.statutory), loanDeductions: Math.round(latest.loan), net: latest.net };
+    p.income = { ...p.income, basic: latest.basic, fixed: Math.round(latest.fixed), variable: Math.round(mean(recent.map(s => s.var))), statutory: Math.round(latest.statutory), loanDeductions: Math.round(latest.loan), net: latest.net };
     ev.basic = latest.basic ? 'auto' : 'missing'; ev.statutory = latest.statutory ? 'auto' : 'check'; ev.net = latest.net ? 'auto' : 'check';
     if (latest.joined && latest.joined.y) {
       const ref = latest.month || { y: new Date().getFullYear(), m: new Date().getMonth() + 1 };
@@ -426,7 +496,7 @@ export function analyse(allPages, opts = {}) {
   if (p.employment === 'self_employed' && st.present) { p.se.avgInflows = st.avgCredits; ev.se = 'check'; }
   if (st.present) {
     p.bank = { present: true, months: st.months, avgBalance: st.avgBalance, minBalance: st.minBalance, avgCredits: st.avgCredits, salaryMatches: st.salaryMatches,
-      unlistedDebits: st.unlistedDebits, returned: st.returned.length > 0, gambling: st.gambling.length > 0, overdraft: st.overdraft };
+      unlistedDebits: st.unlistedDebits, returned: st.returned.length > 0, gambling: st.gambling.length > 0, overdraft: st.overdraft, otherCredits: st.otherCredits };
     p.docs.statementMonths = st.months;
     ev.bank = 'auto';
     notes.push(`Bank statement${st.bank ? ' (' + st.bank + ')' : ''}: ${st.rows} transactions over ${st.months} month${st.months === 1 ? '' : 's'}.`);
@@ -440,8 +510,23 @@ export function analyse(allPages, opts = {}) {
     if (cr.saaUnsure) notes.push('The report mentions Special Attention / AKPK / legal records. Please confirm none are active.');
     if (cr.bankRef) notes.push(`Bank reference found${cr.accountAgeMonths ? ': account about ' + Math.round(cr.accountAgeMonths / 12) + ' year(s) old' : ''}${cr.bankRefOk === true ? ', conduct satisfactory' : cr.bankRefOk === false ? ', conduct NOT satisfactory' : ''}.`);
   }
+  /* bank reference: existing monthly commitments, and additional income that counts only with proof or credits in the statement */
+  const br = parseBankRef(of('bankref'));
+  if (br.commitments > 0) {
+    p.credit.commitments = Math.max(p.credit.commitments || 0, Math.round(br.commitments)); ev.commitments = 'auto';
+    const n = br.commitRows.length;
+    notes.push(`Bank reference: monthly commitments of ${rmTxt(br.commitments)} read${n ? ` from ${n} line${n === 1 ? '' : 's'}` : ''}. The higher of this and the credit report is used.`);
+  }
+  if (br.additional > 0) {
+    p.income.additional = Math.round(br.additional); ev.additional = 'auto';
+    const ai = additionalIncome(p);
+    notes.push(`Bank reference: additional income of ${rmTxt(br.additional)} a month. ` + (ai.traced
+      ? `Matching credits are in the bank statement in ${ai.hits} of ${ai.months} months, so it is counted.`
+      : st.present ? 'No matching credits were found in the bank statement, so it is counted only if the customer can show proof.'
+        : 'It is counted only if the customer can show proof, or a bank statement shows it.'));
+  }
   const unknown = pages.filter(x => x.type === 'other' || x.type === 'id' || x.type === 'ea');
   if (unknown.length) notes.push(`${unknown.length} page(s) were not recognised as payslip, statement or credit report, or are supporting documents. Change the type under Documents if needed.`);
 
-  return { profile: p, evidence: ev, notes, pages, slips, statement: st, credit: cr };
+  return { profile: p, evidence: ev, notes, pages, slips, statement: st, credit: cr, bankRef: br };
 }

@@ -70,3 +70,44 @@ assert.ok(low.length >= 1 && /less risk for the lender/.test(low[0].detail) && /
 const thin = recommend(strong, { price: 96600, deposit: 9660, years: 9 }, C, prices);
 assert.ok(thin.some(a => a.id === 'deposit-terms' && a.impact === 'low' && a.apply.deposit > 9660), 'plan: offered even when already approved');
 console.log('OK deposit and DSR limits');
+
+/* ---- additional income: counted only with proof, or when the same credit is seen in the bank statement ---- */
+import { additionalIncome, recognizedIncome } from '../js/scoring.js';
+const salaried = (extra = {}, bank = {}) => mk({ tenureMonths: 36, income: { basic: 4000, fixed: 200, variable: 0, statutory: 600, loanDeductions: 0, ...extra }, bank: { present: true, months: 3, avgBalance: 6000, minBalance: 2000, salaryMatches: true, unlistedDebits: 0, ...bank }, credit: { verified: true, hasHistory: true, commitments: 500, facilities: 2 }, docs: { payslips: 3, statementMonths: 3, credit: true } });
+const rental = [{ m: 202610, a: 800, k: 1 }, { m: 202611, a: 800, k: 1 }, { m: 202612, a: 800, k: 1 }];
+const base0 = salaried(), notValid = salaried({ additional: 1000 }), withProof = salaried({ additional: 1000, additionalProof: true }), traced = salaried({ additional: 800 }, { otherCredits: rental });
+assert.equal(additionalIncome(notValid, C).valid, false, 'additional income with no proof and no credits is not valid');
+assert.equal(Math.round(recognizedIncome(notValid, C)), Math.round(recognizedIncome(base0, C)), 'not valid: income unchanged');
+assert.equal(additionalIncome(withProof, C).valid, true, 'proof makes it valid');
+assert.equal(Math.round(recognizedIncome(withProof, C) - recognizedIncome(base0, C)), Math.round(1000 * C.addRecognition / 100), 'proof: counted at the recognition share');
+const t = additionalIncome(traced, C);
+assert.ok(t.valid && t.traced && t.hits === 3 && !t.proof, 'matching credits in 3 of 3 months make it valid without proof');
+// a similar credit in only one of three months is not a pattern; two of three is
+const once = salaried({ additional: 800 }, { otherCredits: [rental[0]] }), twice = salaried({ additional: 800 }, { otherCredits: rental.slice(0, 2) });
+assert.equal(additionalIncome(once, C).traced, false, 'seen in 1 of 3 months: not enough');
+assert.equal(additionalIncome(twice, C).traced, true, 'seen in 2 of 3 months: enough');
+// credits of a different size do not count; a credit of about the same size does, named or not
+const other = salaried({ additional: 800 }, { otherCredits: [{ m: 202610, a: 150, k: 0 }, { m: 202611, a: 300, k: 0 }, { m: 202612, a: 2400, k: 0 }] });
+assert.equal(additionalIncome(other, C).traced, false, 'credits of other sizes do not prove it');
+const unnamed = salaried({ additional: 800 }, { otherCredits: [{ m: 202610, a: 760, k: 0 }, { m: 202611, a: 830, k: 0 }, { m: 202612, a: 800, k: 0 }] });
+assert.equal(additionalIncome(unnamed, C).traced, true, 'similar credits count even without a description');
+// no bank statement: only proof can validate it
+const noBank = salaried({ additional: 800 }, { present: false, otherCredits: rental });
+assert.equal(additionalIncome(noBank, C).valid, false, 'no statement supplied: not traced');
+// DSR and approval follow the counted income only
+const loanX = { price: 96600, deposit: 5000, years: 9 };
+assert.equal(approval(notValid, loanX, C).income, approval(base0, loanX, C).income, 'approval ignores additional income that is not valid');
+assert.ok(approval(withProof, loanX, C).income > approval(base0, loanX, C).income && approval(withProof, loanX, C).bank.dsr < approval(base0, loanX, C).bank.dsr, 'valid additional income raises income and lowers the DSR');
+// the plan asks for proof when it is not counted, and asks to bring it when it is only claimed
+const planNo = recommend(notValid, loanX, C, prices), planProof = recommend(withProof, loanX, C, prices), planTraced = recommend(traced, loanX, C, prices);
+const need = planNo.find(x => x.id === 'add-proof');
+assert.ok(need && /not counted yet/i.test(need.detail) && /DSR moves from/.test(need.detail) && need.after, 'plan: show proof of the additional income');
+assert.ok(planProof.some(x => x.id === 'add-bring' && x.impact === 'low') && !planProof.some(x => x.id === 'add-proof'), 'plan: bring the proof when only claimed');
+assert.ok(!planTraced.some(x => x.id.startsWith('add-')), 'plan: nothing to add when the statement already shows it');
+// self-employed: added on top of the recognised business income
+const se = mk({ employment: 'self_employed', tenureMonths: 48, se: { avgInflows: 10000 }, income: { additional: 1000, additionalProof: true } });
+assert.equal(Math.round(recognizedIncome(se, C)), Math.round(10000 * C.seRecognition / 100 + 1000 * C.addRecognition / 100), 'self-employed: additional income is added');
+// a profile saved before this field existed still works
+const old = { employment: 'salaried', tenureMonths: 24, income: { basic: 3000 }, bank: { present: true, months: 3 } };
+assert.equal(additionalIncome(old, C).amount, 0, 'old saved profile: no additional income');
+console.log('OK additional income');

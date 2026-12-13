@@ -21,6 +21,13 @@ export function fresh() {
 export let S = fresh();
 export const reset = () => { S = fresh(); };
 export const adopt = o => { S = { ...fresh(), ...o }; };
+/* open a saved screening on its result screen */
+export function openRecord(r) {
+  adopt({ step: 4, reached: 4, ts: r.createdAt, customer: r.customer, model: r.model, rebateOn: !!r.rebateOn, depAuto: false, loan: r.loan, profile: r.profile, evidence: {}, notes: [], analysed: true, recordId: r.id, baseLoan: r.baseLoan || null });
+  hooks.go(4, true);
+}
+/* saved screenings that can be shown as a list */
+export const savedList = () => Store.loadHistory().filter(r => r && r.snap && r.customer && r.model);
 
 export const refreshCfg = () => { env.settings = Store.loadSettings(); env.cfg = Store.cfgOf(env.settings); };
 

@@ -1,5 +1,5 @@
 /* Loan Screening: boot, navigation between the four steps, global events. */
-import { S, env, hooks, loadData, restoreDraft, reset, saveDraftSoon, syncLoan, refreshCfg } from './state.js';
+import { S, env, hooks, loadData, restoreDraft, reset, saveDraftSoon, syncLoan, refreshCfg, openRecord, savedList } from './state.js';
 import * as Steps from './steps.js';
 import * as Res from './result.js';
 import * as Sheets from './sheets.js';
@@ -97,8 +97,13 @@ view.addEventListener('change', e => {
   if (t.dataset.pt != null) { Steps.reclassify(+t.dataset.pt, t.value); return; }
   if (t.dataset.f) { Steps.commit(t); Steps.tidy(t); }
 });
+view.addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && S.step === 1 && e.target.classList && e.target.classList.contains('hist')) { e.preventDefault(); e.target.click(); }
+});
 view.addEventListener('click', e => {
   if (S.step === 4 && Res.onClick4(e)) return;
+  const row = S.step === 1 && e.target.closest('.hist');
+  if (row) { const r = savedList().find(x => x.id === row.dataset.id); if (r) openRecord(r); return; }
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.dp) return Steps.setDeposit(+b.dataset.dp);
   if (b.dataset.rm) return Steps.removeFile(b.dataset.rm);
@@ -110,7 +115,11 @@ view.addEventListener('click', e => {
   else if (a === 'manual') manual();
   else if (a === 'model') Sheets.openModelPicker();
   else if (a === 'vso') Sheets.openVso();
+  else if (a === 'new') startNew();
+  else if (a === 'hist') Sheets.openHistory();
+  else if (a === 'pickref') $('#refIn').click();
 });
+$('#refIn').addEventListener('change', e => { Steps.addFiles([...e.target.files], 'bankref'); e.target.value = ''; });
 $('#fileIn').addEventListener('change', e => { Steps.addFiles([...e.target.files]); e.target.value = ''; });
 $('#camIn').addEventListener('change', e => { Steps.addFiles([...e.target.files]); e.target.value = ''; });
 function bindDrop() {
@@ -124,16 +133,18 @@ window.addEventListener('drop', e => e.preventDefault());
 
 $('#btnHist').addEventListener('click', Sheets.openHistory);
 $('#btnSet').addEventListener('click', Sheets.openSettings);
-$('#btnNew').addEventListener('click', () => {
+/* New: a blank screening. One that has not reached the result is not saved, so ask first. */
+function startNew() {
   const dirty = (S.model.price > 0 || S.analysed) && !S.recordId;
   if (dirty && !confirm('Start a new screening? This one has not reached the result yet, so it will not be kept.')) return;
   reset(); Store.clearDraft(); render(false);
-});
+}
+$('#btnNew').addEventListener('click', startNew);
 window.addEventListener('ls:sync', e => {
   const dot = $('#drvDot'), st = e.detail.state;
   dot.hidden = st === 'off'; dot.className = 'dot ' + (st === 'busy' ? 'busy' : st === 'err' ? 'err' : '');
 });
-window.addEventListener('ls:data', () => { refreshCfg(); });
+window.addEventListener('ls:data', () => { refreshCfg(); if (S.step === 1) Steps.refreshSaved(); });
 window.addEventListener('resize', () => { if (S.step === 4) { /* charts are fluid */ } });
 
 /* ---------- boot ---------- */

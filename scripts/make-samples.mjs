@@ -53,7 +53,7 @@ function monthTx(i) {
     [2, 'HIRE PURCHASE REPAYMENT 88123', 612, '-'], [5, 'CREDIT CARD PAYMENT', [300, 280, 320][i], '-'], [7, 'FPX PAYMENT SHOPEE', 85.5, '-'],
     [10, 'SALARY SAMPLE ENTERPRISE SDN BHD', s.net, '+'], [11, 'ATM CASH WITHDRAWAL', 500, '-'], [12, 'DUITNOW TRANSFER TO AHMAD', 150, '-'],
     [15, 'ATOME PAYMENT 99231', 120, '-'], [18, 'POS DEBIT PETRONAS', [80, 70, 90][i], '-'], [20, 'TNG EWALLET RELOAD', 100, '-'],
-    [24, 'GROCERY MYDIN SUBANG', 210.4, '-'], [27, 'TNB UTILITY PAYMENT', 130.2, '-'], [28, 'UNIFI BROADBAND', 129, '-']
+    [22, 'RENTAL INCOME SAMPLE TENANT', 800, '+'], [24, 'GROCERY MYDIN SUBANG', 210.4, '-'], [27, 'TNB UTILITY PAYMENT', 130.2, '-'], [28, 'UNIFI BROADBAND', 129, '-']
   ];
 }
 async function statementSuffix(d) {
@@ -126,9 +126,13 @@ async function bankRef(d) {
   p.txt('10 December 2026', 40, 740);
   p.txt('To Whom It May Concern', 40, 715);
   const lines = ['We confirm that Mr SAMPLE CUSTOMER has maintained a Current Account with us since 12 March 2018.',
-    'The conduct of the account has been satisfactory. The average balance for the last 6 months is RM 4,850.00.',
-    'This letter is issued at the request of the customer without any liability on our part.'];
+    'The conduct of the account has been satisfactory. The average balance for the last 6 months is RM 4,850.00.'];
   lines.forEach((l, i) => p.txt(l, 40, 690 - i * 15));
+  // facilities held with this bank: the monthly instalments are the customer's commitments
+  p.txt('Facility', 40, 640, { bold: true }); p.right('Outstanding', 300, 640, { bold: true }); p.right('Monthly Instalment', 440, 640, { bold: true });
+  [['Hire Purchase', 28500, 612], ['Credit Card (minimum payment)', 2400, 120]].forEach(([n, o, i], k) => { p.txt(n, 40, 624 - k * 14); p.right(fmt(o), 300, 624 - k * 14); p.right(fmt(i), 440, 624 - k * 14); });
+  p.txt('Additional income credited to this account: Rental income RM 800.00 per month.', 40, 580);
+  p.txt('This letter is issued at the request of the customer without any liability on our part.', 40, 550);
   return p;
 }
 

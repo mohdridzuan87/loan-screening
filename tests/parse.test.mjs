@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFile } from '../js/extract.js';
-import { analyse, classifyPage, moneyTokens, findDate } from '../js/parse.js';
+import { analyse, classifyPage, moneyTokens, findDate, parseBankRef } from '../js/parse.js';
+import { additionalIncome } from '../js/scoring.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const samples = path.join(here, '..', 'samples');
@@ -100,6 +101,41 @@ ok(cr.arrears === 0 && cr.arrearsFound, 'no arrears');
 ok(!cr.saa && !cr.saaUnsure, 'no special attention / AKPK / legal');
 ok(cr.bankRef && cr.bankRefOk === true, 'bank reference satisfactory');
 ok(cr.accountAgeMonths >= 100, `account age (${cr.accountAgeMonths} months)`);
+
+
+/* ---- bank reference: existing commitments and additional income ---- */
+console.log('bank reference');
+const br = parseBankRef(P.br.map(p => ({ ...p, type: 'bankref' })));
+ok(br.commitRows.length === 2 && br.commitments === 732, `commitments read from the facility table (${br.commitments})`);
+ok(br.commitRows.some(r => r.amount === 612) && br.commitRows.some(r => r.amount === 120), 'hire purchase 612 and card minimum 120');
+ok(br.additional === 800 && br.addRows.length === 1, `additional income read (${br.additional})`);
+const line = (...l) => [{ file: 'x.pdf', pageNo: 1, via: 'text', lines: l, text: l.join('\n'), type: 'bankref' }];
+const t1 = parseBankRef(line('Housing Loan - Monthly Instalment : RM 1,850.00', 'Hire Purchase Loan monthly instalment RM 640.00 (outstanding RM 30,000.00)', 'Rental income RM 1,200.00 per month'));
+ok(t1.commitments === 2490 && t1.additional === 1200, `one line per facility (${t1.commitments}, ${t1.additional})`);
+const t2 = parseBankRef(line('Total monthly commitments: RM 3,000.00', 'Housing Loan monthly instalment RM 1,850.00', 'Commission income RM 6,000.00 per year'));
+ok(t2.commitments === 3000, 'a stated total is not lower than the rows');
+near(t2.additional, 500, 0.01, 'a yearly amount is turned into a monthly one');
+const t3 = parseBankRef(line('Ansuran bulanan pembiayaan rumah RM 1,100.00', 'Pendapatan tambahan RM 700.00'));
+ok(t3.commitments === 1100 && t3.additional === 700, 'Bahasa Malaysia labels');
+const t4 = parseBankRef(line('The conduct of the account has been satisfactory.', 'Average balance RM 4,850.00'));
+ok(!t4.found, 'a plain reference letter gives no commitments or income');
+
+/* the combined sample: the commitments in the letter are lower than the credit report, so the credit report figure stays; the rental income is seen in the statement */
+const ab = analyse(P.all), pb = ab.profile;
+ok(pb.credit.commitments === 1082, `commitments: highest of report and letter (${pb.credit.commitments})`);
+ok(pb.income.additional === 800, 'additional income read from the letter');
+ok(pb.bank.otherCredits.length >= 3 && pb.bank.otherCredits.every(c => c.a > 0 && c.m > 202600 && !('desc' in c)), 'other credits kept as amounts only');
+const aiSample = additionalIncome(pb);
+ok(aiSample.traced && aiSample.hits === 3 && aiSample.valid, `rental income traced in the statement (${aiSample.hits} of ${aiSample.months} months)`);
+ok(ab.notes.some(n => /additional income of RM800/.test(n) && /counted/.test(n)), 'a note says the additional income is counted');
+ok(!ab.profile.bank.otherCredits.some(c => c.a > 3000), 'the salary credit is not in the other credits');
+// no statement: the same letter is not enough on its own
+const nb = analyse([...P.cr, ...P.br]);
+ok(nb.profile.income.additional === 800 && additionalIncome(nb.profile).valid === false, 'letter without a statement: not counted until proof');
+ok(nb.notes.some(n => /counted only if the customer can show proof/.test(n)), 'a note asks for proof');
+// forcing a file to be a bank reference (the Add bank reference button)
+const forced = analyse(P.br.map(p => ({ ...p, text: p.text.replace(/bank reference/ig, 'letter') })), { types: { 0: 'bankref' } });
+ok(forced.profile.docs.bankRef && forced.bankRef.commitments === 732, 'a page marked as bank reference is read as one');
 
 /* ---- one combined PDF ---- */
 console.log('combined PDF');

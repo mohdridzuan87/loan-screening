@@ -1,6 +1,6 @@
 /* Plain-language strengths and concerns, shared by the result screen and the report. */
 import { rm } from './util.js';
-import { normalizeProfile } from './scoring.js';
+import { normalizeProfile, additionalIncome } from './scoring.js';
 
 export function insights(profile, ap, cfg) {
   const p = normalizeProfile(profile);
@@ -36,6 +36,13 @@ export function insights(profile, ap, cfg) {
   }
   if (ap.existing > 0 && ap.income > 0 && ap.existing / ap.income > 0.4) bad.push(`Existing commitments of ${rm(ap.existing)} use ${Math.round((ap.existing / ap.income) * 100)}% of income`);
   if (ap.existing === 0 && ap.income > 0) good.push('No existing monthly commitments found');
+
+  // additional income counts only when it is valid
+  const ai = additionalIncome(p, cfg);
+  if (ai.amount > 0) {
+    if (ai.valid) good.push(`Additional income of ${rm(ai.amount)} a month is counted (${ai.traced ? `seen in the bank statement in ${ai.hits} of ${ai.months} months` : 'the customer can show proof'})`);
+    else bad.push(`Additional income of ${rm(ai.amount)} a month is not counted until the customer shows proof or it appears in the bank statement`);
+  }
 
   // cash and job
   if (p.bank.present) {

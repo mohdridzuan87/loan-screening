@@ -1,8 +1,9 @@
 /* Screens 1 to 3: loan setup, documents, review. Rendering is by template strings; events are delegated from #view. */
-import { S, env, hooks, rebateFor, syncLoan, quickLoan, saveDraftSoon, loanRate } from './state.js';
-import { esc, rm, nf, parseMoney, getPath, setPath, toast } from './util.js';
+import { S, env, hooks, rebateFor, syncLoan, quickLoan, saveDraftSoon, loanRate, savedList } from './state.js';
+import { esc, rm, nf, parseMoney, getPath, setPath, toast, fmtDate } from './util.js';
 import { readFile, closeOcr } from './extract.js';
 import { analyse, TYPES } from './parse.js';
+import { additionalIncome } from './scoring.js';
 import { EMP } from './report.js';
 
 const nf2 = new Intl.NumberFormat('en-MY', { maximumFractionDigits: 2 });
@@ -13,13 +14,29 @@ const intf = (path, label, o = {}) => `<label class="fld"><span>${label}${tag(o.
 const tgl = (path, label, small = '', ev = '') => `<label class="sw"><div><b>${label}${tag(ev)}</b>${small ? `<small>${small}</small>` : ''}</div><span class="tg"><input type="checkbox" data-f="${path}" data-t="bool" ${getPath(S, path) ? 'checked' : ''}><i></i></span></label>`;
 const tri = (path, label, a = 'Yes', b = 'No', ev = '') => { const v = getPath(S, path); return `<div class="fld"><span class="lbl">${label}${tag(ev)}</span><div class="tri" data-tri="${path}"><button type="button" data-v="true" class="${v === true ? 'on' : ''}">${a}</button><button type="button" data-v="false" class="${v === false ? 'on' : ''}">${b}</button><button type="button" data-v="null" class="${v == null ? 'on' : ''}">Not sure</button></div></div>`; };
 
+/* ================= saved screenings (home screen and the saved list sheet) ================= */
+const TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/></svg>';
+const PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+export const histRow = (r, withDelete) => `<div class="hist" data-id="${esc(r.id)}" role="button" tabindex="0"><div class="hs" style="background:${esc(r.snap.color || '#0071e3')}">${esc(r.snap.score)}</div>
+  <div class="hm"><b>${esc(r.customer.name || 'Customer')}</b><span>${esc(r.model.name || 'Custom price')} · ${rm(+r.snap.price || 0)}</span><span>${esc(fmtDate(r.updatedAt))}</span></div>
+  <div class="hp"><b>Banks ${esc(r.snap.bank)}%</b>Toyota ${esc(r.snap.toyota)}%</div>${withDelete ? `<button class="ib" data-del="${esc(r.id)}" aria-label="Delete ${esc(r.customer.name || 'screening')}">${TRASH}</button>` : ''}</div>`;
+/* the card on the home screen: New button, and the latest saved screenings to open again */
+export function savedHtml() {
+  const all = savedList(), top = all.slice(0, 3);
+  return `<div class="shead"><div class="eyebrow">Saved screenings${all.length ? ` · ${all.length}` : ''}</div><button type="button" class="btn sm" data-act="new">${PLUS}New</button></div>
+    ${top.length ? top.map(r => histRow(r, false)).join('') + (all.length > top.length ? `<button type="button" class="seeall" data-act="hist">See all ${all.length}</button>` : '')
+      : '<p class="hint" style="margin:2px 0 0">Every screening that reaches the result is saved here, so you can open it again later.</p>'}`;
+}
+export const refreshSaved = () => { const el = document.getElementById('saved'); if (el) el.innerHTML = savedHtml(); };
+
 /* ================= 1. loan setup ================= */
-const DOC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h7.5L19 8v12.5H7z"/><path d="M14.5 3.5V8H19M9.5 12.5h6M9.5 16h6"/></svg>';
+const DOC ='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h7.5L19 8v12.5H7z"/><path d="M14.5 3.5V8H19M9.5 12.5h6M9.5 16h6"/></svg>';
 export function view1() {
   const emp = Object.entries(EMP).map(([k, v]) => `<label><input type="radio" name="emp" value="${k}" data-f="customer.employment" ${S.customer.employment === k ? 'checked' : ''}><span>${k === 'salaried' ? 'Salaried' : k === 'fresh_grad' ? 'Fresh grad' : 'Self-employed'}</span></label>`).join('');
   const yrs = [3, 4, 5, 6, 7, 8, 9].map(y => `<label><input type="radio" name="yrs" value="${y}" data-f="loan.years" data-t="int" ${S.loan.years === y ? 'checked' : ''} ${S.loan.ez && y !== 9 ? 'disabled' : ''}><span>${y}</span></label>`).join('');
   const rb = rebateFor(S.model.name);
   return `<div class="hero"><h1>Will the loan be approved?</h1><p>Set the car and the numbers. Then add the customer's documents. The answer is ready in a minute.</p></div>
+  <div class="card saved" id="saved">${savedHtml()}</div>
   <div class="card"><div class="eyebrow">Customer</div>
     <button type="button" class="btn sec vsob" data-act="vso">${DOC}VSO order</button>
     <div class="hint vsoh">Fills the customer name and the car variant from a VSO order.</div>
@@ -32,7 +49,7 @@ export function view1() {
       <div class="hint" id="priceHint">${priceHint()}</div></label></div>
   <div class="card"><div class="eyebrow">Deposit and tenure</div>
     <label class="fld"><span>Deposit</span><div class="money"><input class="in" id="depIn" inputmode="decimal" autocomplete="off" data-f="loan.deposit" data-t="money" value="${show(S.loan.deposit)}" placeholder="0"></div></label>
-    <div class="chips" id="depChips" style="margin-bottom:16px">${[5, 10, 15, 20, 30].map(p => `<button type="button" class="chip" data-dp="${p}">${p}%</button>`).join('')}</div>
+    <div class="chips" id="depChips" style="margin-bottom:16px">${[0, 5, 10, 15, 20, 30].map(p => `<button type="button" class="chip" data-dp="${p}">${p}%</button>`).join('')}</div>
     <div class="fld" style="margin-bottom:0"><span class="lbl">Tenure (years)</span><div class="seg" id="yrsSeg" role="radiogroup">${yrs}</div></div>
     <details class="more" style="margin-top:16px" ${S.loan.ez || S.loan.rate ? 'open' : ''}><summary>More options</summary>
       <label class="fld"><span>Flat rate % per year <em>(default ${env.cfg.rate}, changeable in Settings)</em></span><div class="suffix" data-s="%"><input class="in" inputmode="decimal" autocomplete="off" data-f="loan.rate" data-t="num" value="${S.loan.rate || ''}" placeholder="${env.cfg.rate}"></div></label>
@@ -89,7 +106,8 @@ export function view2() {
   <div class="drop ${S.consent ? '' : 'off'}" id="drop">
     <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V5m0 0-4 4m4-4 4 4"/><path d="M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg></div>
     <h3>Drop files here</h3><p>PDF, JPG or PNG. Text PDFs are read instantly. Scans and photos are read with on-device OCR, which takes a little longer.</p>
-    <div class="acts"><button class="btn" data-act="pick">Choose files</button><button class="btn sec" data-act="cam">Take a photo</button></div></div>
+    <div class="acts"><button class="btn" data-act="pick">Choose files</button><button class="btn sec" data-act="cam">Take a photo</button></div>
+    <div class="refrow"><button class="btn sec" data-act="pickref">${DOC}Add bank reference PDF</button><small>The existing monthly commitments and any additional income are read from it.</small></div></div>
   <div class="files" id="files">${filesHtml()}</div>
   <div id="prog" hidden><div class="prog"><i id="progBar"></i></div><div class="hint" id="progTxt" role="status"></div></div>
   <div class="linkrow"><button data-act="sample">Try the sample documents</button><button data-act="manual">Skip and enter figures by hand</button></div>
@@ -97,17 +115,17 @@ export function view2() {
 }
 export function filesHtml() {
   if (!S.files.length) return '';
-  return S.files.map(f => `<div class="file fade-in"><div class="fi">${iconOf(f)}</div><div class="fm"><b>${esc(f.name)}</b><span class="${f.status === 'done' ? 'ok' : f.status === 'error' ? 'er' : ''}">${f.status === 'queued' ? size(f.size) : f.status === 'reading' ? 'Reading…' : f.status === 'error' ? esc(f.msg || 'Could not read') : `${f.pages} page${f.pages === 1 ? '' : 's'} read${f.ocr ? ' with OCR' : ''}`}</span></div><button class="rm" data-rm="${f.id}" aria-label="Remove ${esc(f.name)}">×</button></div>`).join('');
+  return S.files.map(f => `<div class="file fade-in"><div class="fi">${iconOf(f)}</div><div class="fm"><b>${esc(f.name)}${f.kind === 'bankref' ? ' <em class="kind">Bank reference</em>' : ''}</b><span class="${f.status === 'done' ? 'ok' : f.status === 'error' ? 'er' : ''}">${f.status === 'queued' ? size(f.size) : f.status === 'reading' ? 'Reading…' : f.status === 'error' ? esc(f.msg || 'Could not read') : `${f.pages} page${f.pages === 1 ? '' : 's'} read${f.ocr ? ' with OCR' : ''}`}</span></div><button class="rm" data-rm="${f.id}" aria-label="Remove ${esc(f.name)}">×</button></div>`).join('');
 }
 export const renderFiles = () => { const el = document.getElementById('files'); if (el) el.innerHTML = filesHtml(); hooks.updateBar && hooks.updateBar(); };
-export function addFiles(list) {
+export function addFiles(list, kind) {
   const ok = [];
   for (const f of list) {
     const isPdf = /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name), isImg = /^image\//.test(f.type) || /\.(jpe?g|png|webp|bmp|gif)$/i.test(f.name);
     if (!isPdf && !isImg) { toast(`${f.name}: use PDF, JPG or PNG`); continue; }
     if (f.size > 30 * 1048576) { toast(`${f.name} is larger than 30 MB`); continue; }
     if (S.files.length + ok.length >= 14) { toast('Up to 14 files at a time'); break; }
-    ok.push({ id: Math.random().toString(36).slice(2), file: f, name: f.name, size: f.size, status: 'queued', pages: 0 });
+    ok.push({ id: Math.random().toString(36).slice(2), file: f, name: f.name, size: f.size, status: 'queued', pages: 0, kind: kind || '' });
   }
   if (ok.length) { S.files.push(...ok); S.analysed = false; renderFiles(); }
 }
@@ -135,6 +153,7 @@ export async function readAll() {
     const f = S.files[i]; f.status = 'reading'; renderFiles();
     try {
       const pages = await readFile(f.file, { status: m => setProg((i) / total, m), progress: fr => setProg((i + fr) / total) });
+      if (f.kind) pages.forEach(p => { p.kind = f.kind; });   // a file added with "Add bank reference" is that document type
       f.pages = pages.length; f.ocr = pages.some(p => p.via === 'ocr'); usedOcr ||= f.ocr; f.status = 'done'; S.pages.push(...pages);
     } catch (e) { f.status = 'error'; f.msg = e && e.message ? e.message : 'Could not read this file'; }
     renderFiles();
@@ -147,7 +166,8 @@ export async function readAll() {
   return true;
 }
 export function runAnalysis() {
-  const r = analyse(S.pages, { employment: S.customer.employment, types: S.types });
+  const forced = {}; S.pages.forEach((p, i) => { if (p.kind) forced[i] = p.kind; });
+  const r = analyse(S.pages, { employment: S.customer.employment, types: { ...forced, ...S.types } });
   r.pages.forEach((p, i) => { if (S.pages[i]) S.pages[i].type = p.type; }); // shown in "Pages found"
   S.profile = r.profile; S.evidence = r.evidence; S.notes = r.notes; S.analysed = true; S.edited = false;
   if (S.customer.employment === 'fresh_grad') S.profile.confirmed = S.profile.confirmed === true && S.profile.tenureMonths >= 3;
@@ -170,6 +190,10 @@ export function view3() {
         ${money('profile.income.variable', 'Overtime, commission, bonus', { hint: `${env.cfg.varRecognition}% is counted` })}${money('profile.income.statutory', 'EPF, SOCSO, EIS and tax', { ev: ev.statutory })}
         ${money('profile.income.loanDeductions', 'Loan deductions on payslip', { hint: 'Angkasa, co-op, PTPTN' })}${money('profile.income.net', 'Net pay', { ev: ev.net })}
       </div>${intf('profile.docs.payslips', 'Months of payslips supplied')}</div>`;
+  const extra = `<div class="card"><h2>Additional income</h2><p class="sub">Rental, commission, part-time or other income. It is counted only when it is valid: the customer can show proof, or the same credit is seen in the bank statement.</p>
+    <div class="rv">${money('profile.income.additional', 'Additional income per month', { ev: ev.additional, hint: `${env.cfg.addRecognition}% is counted when valid. Leave 0 if none.` })}</div>
+    ${tgl('profile.income.additionalProof', 'Customer can show proof', 'Tax return, tenancy agreement, commission statement or EA form.')}
+    <div class="addst" id="addSt" role="status">${addStatus()}</div></div>`;
   const job = `<div class="card"><h2>${se ? 'Business' : 'Job'}</h2><div class="rv">${intf('profile.tenureMonths', se ? 'Months in business' : 'Months in current job', { ev: ev.tenure, unit: 'months' })}</div>${se ? '' : tgl('profile.confirmed', 'Confirmed staff', 'Switch off for probation, contract or part-time.', ev.confirmed)}</div>`;
   const bank = `<div class="card"><h2>Bank account</h2>${tgl('profile.bank.present', 'Bank statement supplied')}
     <div ${P.bank.present ? '' : 'hidden'} id="bankFields"><div class="rv" style="margin-top:12px">${money('profile.bank.avgBalance', 'Average month-end balance')}${money('profile.bank.minBalance', 'Lowest balance')}${money('profile.bank.avgCredits', 'Average money in per month')}${money('profile.bank.unlistedDebits', 'Loan, card and BNPL debits', { hint: 'Monthly repayments seen in the statement' })}</div>
@@ -177,18 +201,27 @@ export function view3() {
       ${se ? '' : tri('profile.bank.salaryMatches', 'Salary credited matches the payslip')}
       ${tgl('profile.bank.returned', 'Returned (bounced) cheques')}${tgl('profile.bank.gambling', 'Gambling or unlicensed lender transactions')}${tgl('profile.bank.overdraft', 'Overdraft or near-zero balances')}</div></div>`;
   const credit = `<div class="card"><h2>Credit report and reference</h2>${tgl('profile.credit.verified', 'CCRIS or CTOS report supplied', 'Without it, the result is capped and marked less certain.', ev.credit)}
-    <div class="rv" style="margin-top:12px">${money('profile.credit.commitments', 'Monthly commitments', { hint: 'From the report, or what the customer declares' })}
+    <div class="rv" style="margin-top:12px">${money('profile.credit.commitments', 'Monthly commitments', { ev: ev.commitments, hint: 'From the report or the bank reference, or what the customer declares' })}
       <label class="fld"><span>Worst arrears, last 12 months${tag(ev.credit)}</span><select class="in" data-f="profile.credit.arrears" data-t="int">${[0, 1, 2, 3].map(n => `<option value="${n}" ${P.credit.arrears === n ? 'selected' : ''}>${n === 0 ? 'None' : n === 3 ? '3 months or more' : n + ' month' + (n > 1 ? 's' : '')}</option>`).join('')}</select></label>
       ${intf('profile.credit.facilities', 'Facilities listed')}${intf('profile.credit.ctos', 'CTOS score, if shown', { hint: '300 to 850. Leave 0 if none' })}</div>
     ${tgl('profile.credit.saa', 'Special Attention Account, AKPK or legal record')}${tgl('profile.credit.hasHistory', 'Has a credit history', 'Switch off for a first-time borrower with no facilities.')}
     ${tri('profile.credit.bankRefOk', 'Bank reference is satisfactory')}
     ${intf('profile.credit.accountAgeMonths', 'Age of the main account', { unit: 'months' })}</div>`;
   return `<div class="hero"><h1>Check the figures</h1><p>${S.analysed ? 'These were read from the documents. Fix anything that looks wrong, because the result uses exactly these numbers.' : 'Enter what you know. Fields left at zero are treated as unknown, so the result is less certain.'}</p></div>
-    ${noIncome ? '<div class="note warn"><span>!</span><span>No income was found. Enter the salary or business income below.</span></div>' : ''}${notes}${incomeCard}${job}${bank}${credit}${pages}`;
+    ${noIncome ? '<div class="note warn"><span>!</span><span>No income was found. Enter the salary or business income below.</span></div>' : ''}${notes}${incomeCard}${extra}${job}${bank}${credit}${pages}`;
+}
+/* whether the additional income counts, and why */
+function addStatus() {
+  const a = additionalIncome(S.profile, env.cfg);
+  if (!(a.amount > 0)) return '';
+  const seen = S.profile.bank.present && a.months > 0 ? `Matching credits are in the bank statement in ${a.hits} of ${a.months} month${a.months === 1 ? '' : 's'}.` : '';
+  if (a.valid) return `<div class="note good"><span>✓</span><span><b>Counted: ${rm(a.counted)} a month</b> (${a.pct}% of ${rm(a.amount)}). ${a.traced ? seen : 'The customer can show proof.'}${a.traced && a.proof ? ' Proof is also available.' : ''}</span></div>`;
+  return `<div class="note warn"><span>!</span><span><b>Not counted yet.</b> ${seen ? seen + ' It needs the same credit in at least ' + Math.max(1, Math.ceil(a.months * 0.6)) + ' of ' + a.months + ' months, or proof from the customer.' : 'Switch on "Customer can show proof", or add a bank statement that shows this income.'}</span></div>`;
 }
 export function after3(path) {
   S.edited = true;
   const P = S.profile;
+  if (path === 'profile.income.additional' || path === 'profile.income.additionalProof' || path === 'profile.bank.present' || path === 'profile.docs.statementMonths') { const e = document.getElementById('addSt'); if (e) e.innerHTML = addStatus(); }
   if (path === 'profile.bank.present') { const f = document.getElementById('bankFields'); if (f) f.hidden = !P.bank.present; if (!P.bank.present) { P.docs.statementMonths = 0; P.bank.months = 0; } }
   if (path === 'profile.docs.statementMonths') P.bank.months = P.docs.statementMonths;
   if (path === 'profile.credit.verified') P.docs.credit = P.credit.verified;
