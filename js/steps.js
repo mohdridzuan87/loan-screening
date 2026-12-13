@@ -1,6 +1,7 @@
 /* Screens 1 to 3: loan setup, documents, review. Rendering is by template strings; events are delegated from #view. */
 import { S, env, hooks, rebateFor, syncLoan, quickLoan, saveDraftSoon, loanRate, savedList } from './state.js';
 import { esc, rm, nf, parseMoney, getPath, setPath, toast, fmtDate } from './util.js';
+import * as Store from './store.js';
 import { readFile, closeOcr } from './extract.js';
 import { analyse, TYPES } from './parse.js';
 import { additionalIncome } from './scoring.js';
@@ -33,11 +34,25 @@ export function homeListHtml(q = '') {
   return all.length ? '<p class="empty">Nothing matches that search.</p>'
     : '<p class="empty">No saved customers yet.<br>A screening is saved here when it reaches the result, so you can open it again later. The list syncs through Google Drive when you are signed in.</p>';
 }
+/* Google Drive line on Home: the customers list syncs through Drive, so say whether it is connected, and give the button for it */
+export function homeDriveHtml() {
+  const i = Store.syncInfo(), on = !!(window.Drive && window.Drive.connected()), busy = i.state === 'busy';
+  const hhmm = ts => new Date(ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const head = busy ? 'Syncing…' : i.state === 'err' ? 'Drive sync problem' : on ? (i.last ? 'Google Drive synced' : 'Google Drive connected') : 'Google Drive not connected';
+  const sub = busy ? (i.message || 'Your customers list is being updated.')
+    : i.message || (on ? `${i.email ? i.email + '. ' : ''}${i.last ? 'Last sync ' + hhmm(i.last) + '.' : 'Not synced yet.'}`
+      : 'Sign in to keep the customers list on all your devices.');
+  const state = busy ? 'busy' : i.state === 'err' ? 'fail' : on ? 'done' : 'idle';
+  return `${ringHtml({ key: 'homedrv', state, p: -1, size: 'sm' })}<div class="t"><b>${head}</b><span>${esc(sub)}</span></div>`
+    + `<button type="button" class="btn sm ${on ? 'sec' : ''}" data-act="${on ? 'drvsync' : 'drvin'}" ${busy ? 'disabled' : ''}>${on ? 'Sync now' : 'Sign in with Google'}</button>`;
+}
+export const refreshHomeDrive = () => { const el = document.getElementById('homeDrv'); if (el) { el.innerHTML = homeDriveHtml(); mountRings(el); } };
 export function viewHome() {
   const all = savedList();
   const going = (S.model.price > 0 || S.analysed) && !S.recordId;   // started, but not at the result yet, so not in the list
   const resume = going ? `<div class="card resume"><div class="rm1"><div class="eyebrow">In progress</div><b>${esc(S.customer.name || 'New customer')}</b><span>${esc(S.model.name || 'Custom price')} · ${STEP_NAMES[(S.step || 1) - 1]}</span></div><button type="button" class="btn sm" data-act="resume">Continue</button></div>` : '';
   return `<div class="hero"><h1>Customers</h1><p>Open a customer you screened before, or start a new screening.</p></div>
+  <div class="card homedrv" id="homeDrv">${homeDriveHtml()}</div>
   ${resume}
   <div class="eyebrow listhead">Previous customers${all.length ? ` · ${all.length}` : ''}</div>
   ${all.length > 4 ? '<div class="srchw"><input class="in srch" id="homeQ" type="search" placeholder="Search name or model" autocomplete="off" aria-label="Search previous customers"></div>' : ''}

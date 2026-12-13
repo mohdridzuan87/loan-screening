@@ -126,6 +126,8 @@ view.addEventListener('click', e => {
     if (row) { const r = savedList().find(x => x.id === row.dataset.id); if (r) openRecord(r); return; }
     const a = e.target.closest('[data-act]'); const act = a && a.dataset.act;
     if (act === 'resume') { ui.home = false; render(false); }
+    else if (act === 'drvin') Store.signIn();
+    else if (act === 'drvsync') Store.syncNow(true);
     else if (act === 'new') startNew();
     return;
   }
@@ -175,6 +177,7 @@ function startNew() {
 }
 $('#btnNew').addEventListener('click', startNew);
 window.addEventListener('ls:sync', e => {
+  if (ui.home) Steps.refreshHomeDrive();
   const dot = $('#drvDot'), st = e.detail.state;
   dot.hidden = st === 'off'; dot.className = 'dot ' + (st === 'busy' ? 'busy' : st === 'err' ? 'err' : '');
 });

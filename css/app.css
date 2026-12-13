@@ -318,3 +318,9 @@ body.home .steps { display: none; }
 .bar .btn svg { width: 20px; height: 20px; flex: none; }
 body.home .hist { cursor: pointer; }
 body.home .hist:hover { background: var(--fill); }
+/* Home: Google Drive line */
+.card.homedrv { display: flex; align-items: center; gap: 12px; padding: 12px 16px; margin-bottom: 10px; }
+.homedrv .t { flex: 1; min-width: 0; }
+.homedrv .t b { display: block; font-size: 15px; font-weight: 600; }
+.homedrv .t span { display: block; font-size: 13px; color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.homedrv .btn.sm { flex: none; }
