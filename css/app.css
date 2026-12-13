@@ -262,14 +262,7 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 
 .empty { text-align: center; color: var(--text3); padding: 36px 10px; font-size: 15px; }
 #depChips { flex-wrap: nowrap; gap: 6px; }   /* six deposit options (0% to 30%) stay on one row, also at 375px */
 #depChips .chip { flex: 1 1 0; min-width: 0; padding: 9px 0; text-align: center; }
-/* home screen: New button and the saved screenings */
-.saved .shead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
-.saved .shead .eyebrow { margin: 0; }
-.saved .btn.sm { height: 36px; padding: 0 16px 0 12px; gap: 4px; font-size: 15px; font-weight: 600; }
-.saved .btn.sm svg { width: 16px; height: 16px; }
-.saved .hist { background: none; border-radius: 0; padding: 12px 0; margin: 0; border-top: .5px solid var(--line); cursor: pointer; }
-.saved .hist .hs { width: 44px; height: 44px; font-size: 15px; }
-.saved .seeall { display: block; width: 100%; border: 0; border-top: .5px solid var(--line); background: none; color: var(--accent2); font-size: 15px; padding: 12px 0 2px; text-align: center; }
+/* Home: previous customers */
 /* documents: bank reference upload, and the badge on its file row */
 .drop .refrow { margin-top: 16px; padding-top: 16px; border-top: .5px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .drop .refrow small { color: var(--text3); font-size: 13px; line-height: 1.35; max-width: 34ch; }
@@ -313,3 +306,15 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 
 .progbox .hint { margin: 0; }
 .drv .ring { margin-right: -2px; }
 p.lookup { display: flex; align-items: center; gap: 10px; }
+
+/* Home screen: previous customers, the New screening button is in the bottom bar */
+body.home .steps { display: none; }
+.listhead { margin: 18px 4px 8px; }
+.card.resume { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; }
+.resume .rm1 { min-width: 0; } .resume .eyebrow { margin: 0 0 2px; }
+.resume b { display: block; font-weight: 600; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.resume span { display: block; font-size: 13.5px; color: var(--text2); }
+.resume .btn.sm { font-weight: 600; flex: none; }
+.bar .btn svg { width: 20px; height: 20px; flex: none; }
+body.home .hist { cursor: pointer; }
+body.home .hist:hover { background: var(--fill); }

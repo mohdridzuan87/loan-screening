@@ -34,9 +34,11 @@ On the Documents screen, **Add bank reference PDF** marks that file as a bank re
 
 Additional income is counted only when it is **valid**: the customer can show proof (switch on the toggle on the Review screen), or the same credit is seen in the bank statement (a credit within 20% of the amount, or credits whose description names an income source such as rental or commission, in at least 60% of the statement months). It is then counted at `addRecognition` (70% by default, changeable in Settings). Until then it is shown as not counted, and the plan asks for proof. Only the amounts of the other credits are kept in the saved figures, never their descriptions.
 
-## Saved screenings
+## Home and saved screenings
 
-The Loan screen shows the latest saved screenings and a **New** button. **See all** opens the full list with search. A screening is saved when it reaches the result, and the list syncs through Google Drive.
+The app opens on **Home**: a list of the customers screened before (name, car, score, bank and Toyota Capital approval, date), a big **New screening** button in the bottom bar, search when there are more than four, and an **In progress** card with **Continue** when a screening was started but has not reached the result. Tap a customer to open the result again; the bin icon deletes it. The clock button and the app name at the top, and **Home** (the Back button on the Loan screen), bring you back to Home. A screening is saved when it reaches the result, and the list syncs through Google Drive. What was typed so far is kept as a draft when you go to Home.
+
+When a newer version of the app has been installed in the background, it is loaded the next time you are on Home (the service worker cache is `loan-screening-v2`, and scripts are fetched with `no-cache`).
 
 ## Progress ring
 

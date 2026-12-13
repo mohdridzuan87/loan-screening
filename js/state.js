@@ -19,6 +19,8 @@ export function fresh() {
   };
 }
 export let S = fresh();
+/* home: the app opens on the Home screen (previous customers and the New button); the four steps are shown when it is false */
+export const ui = { home: false };
 export const reset = () => { S = fresh(); };
 export const adopt = o => { S = { ...fresh(), ...o }; };
 /* open a saved screening on its result screen */
@@ -81,6 +83,7 @@ const persist = () => {
     profile: S.profile, evidence: S.evidence, notes: S.notes, analysed: S.analysed, recordId: S.recordId, baseLoan: S.baseLoan });
 };
 export const saveDraftSoon = debounce(persist, 400);
+export const saveDraftNow = persist;
 export function restoreDraft() {
   const d = Store.loadDraft();
   if (!d || d.v !== 1) return false;

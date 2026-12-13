@@ -1,5 +1,5 @@
 /* Loan Screening: boot, navigation between the four steps, global events. */
-import { S, env, hooks, loadData, restoreDraft, reset, saveDraftSoon, syncLoan, refreshCfg, openRecord, savedList } from './state.js';
+import { S, ui, env, hooks, loadData, restoreDraft, reset, saveDraftSoon, syncLoan, refreshCfg, openRecord, savedList, saveDraftNow } from './state.js';
 import * as Steps from './steps.js';
 import * as Res from './result.js';
 import * as Sheets from './sheets.js';
@@ -19,9 +19,10 @@ function renderSteps() {
   }).join('');
 }
 function updateBar() {
-  bBack.hidden = S.step === 1;
-  bBack.textContent = S.step === 4 ? 'Edit figures' : 'Back';
   bNext.disabled = false;
+  if (ui.home) { bBack.hidden = true; bNext.innerHTML = Steps.PLUS + 'New screening'; return; }
+  bBack.hidden = false;
+  bBack.textContent = S.step === 4 ? 'Edit figures' : S.step === 1 ? 'Home' : 'Back';
   if (S.step === 1) bNext.textContent = 'Continue';
   else if (S.step === 2) {
     if (S.busy) { bNext.disabled = true; bNext.innerHTML = '<span class="spin"></span> Reading…'; }
@@ -35,6 +36,12 @@ hooks.updateBar = updateBar;
 
 function render(keepScroll) {
   const y = keepScroll ? window.scrollY : 0;
+  document.body.classList.toggle('home', ui.home);
+  if (ui.home) {   // Home: previous customers, the New button in the bottom bar, no step bar
+    $('#steps').innerHTML = ''; view.innerHTML = Steps.viewHome(); updateBar();
+    window.scrollTo(0, y); document.title = 'Loan Screening';
+    return;
+  }
   const fn = [Steps.view1, Steps.view2, Steps.view3, Res.view4][S.step - 1];
   view.innerHTML = fn();
   mountRings(view);
@@ -55,7 +62,7 @@ function prepProfile() {
   if (S.profile.bank.present && !S.profile.docs.statementMonths) S.profile.docs.statementMonths = S.profile.bank.months || 1;
 }
 export function go(n, force) {
-  if (n === S.step && !force) return;
+  if (n === S.step && !force && !ui.home) return;
   if (n > S.step) {
     if (S.step === 1 && !(S.loan.price > 0)) { toast('Choose a model or type the price first.'); return; }
     if (S.step === 1 && S.loan.deposit >= S.loan.price) { toast('The deposit must be less than the price.'); return; }
@@ -63,12 +70,14 @@ export function go(n, force) {
   }
   if (n >= 3) prepProfile();
   if (n === 4 && S.step !== 4 && !force) S.baseLoan = null;
+  ui.home = false;
   S.step = n; S.reached = Math.max(S.reached || 1, n);
   saveDraftSoon(); render(false);
 }
 hooks.go = go;
 
 async function next() {
+  if (ui.home) return startNew();
   if (S.step === 2) {
     if (S.busy || !S.files.length || !S.consent) return;
     if (!S.analysed) { const ok = await Steps.readAll(); if (ok) go(3); else { render(true); } return; }
@@ -84,28 +93,43 @@ function manual() {
 
 /* ---------- events ---------- */
 bNext.addEventListener('click', next);
-bBack.addEventListener('click', () => go(S.step === 4 ? 3 : S.step - 1));
+bBack.addEventListener('click', () => (S.step === 1 ? goHome() : go(S.step === 4 ? 3 : S.step - 1)));
 $('#steps').addEventListener('click', e => { const b = e.target.closest('button'); if (b && !b.disabled) go(+b.dataset.s); });
 
+const refreshHomeList = () => { const l = $('#homeList'), q = $('#homeQ'); if (l) l.innerHTML = Steps.homeListHtml(q ? q.value : ''); };
+function redrawHome() {   // draw Home again (the list changed), keeping what was typed in the search box
+  const v = ($('#homeQ') || {}).value || ''; render(true);
+  const q = $('#homeQ'); if (q && v) { q.value = v; refreshHomeList(); }
+}
 view.addEventListener('input', e => {
   const t = e.target;
+  if (ui.home) { if (t.id === 'homeQ') refreshHomeList(); return; }
   if (S.step === 4 && Res.onInput4(e)) return;
   if (t.dataset.f && t.type !== 'radio' && t.type !== 'checkbox' && t.tagName !== 'SELECT') Steps.commit(t);
 });
 view.addEventListener('change', e => {
   const t = e.target;
+  if (ui.home) return;
   if (S.step === 4 && Res.onInput4(e)) return;
   if (t.id === 'consent') { S.consent = t.checked; const d = $('#drop'); if (d) d.classList.toggle('off', !S.consent); updateBar(); return; }
   if (t.dataset.pt != null) { Steps.reclassify(+t.dataset.pt, t.value); return; }
   if (t.dataset.f) { Steps.commit(t); Steps.tidy(t); }
 });
 view.addEventListener('keydown', e => {
-  if ((e.key === 'Enter' || e.key === ' ') && S.step === 1 && e.target.classList && e.target.classList.contains('hist')) { e.preventDefault(); e.target.click(); }
+  if ((e.key === 'Enter' || e.key === ' ') && ui.home && e.target.classList && e.target.classList.contains('hist')) { e.preventDefault(); e.target.click(); }
 });
 view.addEventListener('click', e => {
+  if (ui.home) {   // Home: delete a saved customer, open one, resume the one in progress, start a new one
+    const del = e.target.closest('[data-del]');
+    if (del) { e.stopPropagation(); if (confirm('Delete this screening from the saved list?')) { Store.deleteRecord(del.dataset.del); redrawHome(); } return; }
+    const row = e.target.closest('.hist');
+    if (row) { const r = savedList().find(x => x.id === row.dataset.id); if (r) openRecord(r); return; }
+    const a = e.target.closest('[data-act]'); const act = a && a.dataset.act;
+    if (act === 'resume') { ui.home = false; render(false); }
+    else if (act === 'new') startNew();
+    return;
+  }
   if (S.step === 4 && Res.onClick4(e)) return;
-  const row = S.step === 1 && e.target.closest('.hist');
-  if (row) { const r = savedList().find(x => x.id === row.dataset.id); if (r) openRecord(r); return; }
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.dp) return Steps.setDeposit(+b.dataset.dp);
   if (b.dataset.rm) return Steps.removeFile(b.dataset.rm);
@@ -117,8 +141,6 @@ view.addEventListener('click', e => {
   else if (a === 'manual') manual();
   else if (a === 'model') Sheets.openModelPicker();
   else if (a === 'vso') Sheets.openVso();
-  else if (a === 'new') startNew();
-  else if (a === 'hist') Sheets.openHistory();
   else if (a === 'pickref') $('#refIn').click();
 });
 $('#refIn').addEventListener('change', e => { Steps.addFiles([...e.target.files], 'bankref'); e.target.value = ''; });
@@ -133,20 +155,30 @@ function bindDrop() {
 window.addEventListener('dragover', e => e.preventDefault());
 window.addEventListener('drop', e => e.preventDefault());
 
-$('#btnHist').addEventListener('click', Sheets.openHistory);
 $('#btnSet').addEventListener('click', Sheets.openSettings);
+/* Home: previous customers. The screening in progress is kept as it is (it is saved as a draft). */
+let updateReady = false;   // a newer version of the app was installed while a screening was open
+function goHome() {
+  saveDraftNow();   // what was typed so far waits on Home, also after a reload
+  if (updateReady) { location.reload(); return; }
+  ui.home = true; render(false);
+}
+$('#btnHist').addEventListener('click', goHome);
+const brand = $('.brand'); brand.setAttribute('role', 'button'); brand.tabIndex = 0; brand.style.cursor = 'pointer';
+brand.addEventListener('click', goHome);
+brand.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goHome(); } });
 /* New: a blank screening. One that has not reached the result is not saved, so ask first. */
 function startNew() {
   const dirty = (S.model.price > 0 || S.analysed) && !S.recordId;
   if (dirty && !confirm('Start a new screening? This one has not reached the result yet, so it will not be kept.')) return;
-  reset(); Store.clearDraft(); render(false);
+  reset(); Store.clearDraft(); ui.home = false; render(false);
 }
 $('#btnNew').addEventListener('click', startNew);
 window.addEventListener('ls:sync', e => {
   const dot = $('#drvDot'), st = e.detail.state;
   dot.hidden = st === 'off'; dot.className = 'dot ' + (st === 'busy' ? 'busy' : st === 'err' ? 'err' : '');
 });
-window.addEventListener('ls:data', () => { refreshCfg(); if (S.step === 1) Steps.refreshSaved(); });
+window.addEventListener('ls:data', () => { refreshCfg(); if (ui.home && !(document.activeElement && document.activeElement.id === 'homeQ')) redrawHome(); });
 window.addEventListener('resize', () => { if (S.step === 4) { /* charts are fluid */ } });
 
 /* ---------- boot ---------- */
@@ -156,8 +188,16 @@ window.addEventListener('resize', () => { if (S.step === 4) { /* charts are flui
   await loadData();
   const resumed = restoreDraft();
   if (resumed && S.step === 2) { S.step = 1; }
+  ui.home = true;   // the app opens on Home; a screening in progress waits there under "In progress"
   render(false);
   Store.startSync();
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    const had = !!navigator.serviceWorker.controller;   // true when this is an update, not the first visit
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.addEventListener('controllerchange', () => {   // a newer version took over: use it now on Home, or when the user gets back to Home
+      if (!had) return;
+      if (ui.home) location.reload(); else updateReady = true;
+    });
+  }
   window.LS = { S: () => S, env, go, Steps, Res, render }; // handle for browser tests
 })();

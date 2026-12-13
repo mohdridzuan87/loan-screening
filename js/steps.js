@@ -21,14 +21,28 @@ const PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 export const histRow = (r, withDelete) => `<div class="hist" data-id="${esc(r.id)}" role="button" tabindex="0"><div class="hs" style="background:${esc(r.snap.color || '#0071e3')}">${esc(r.snap.score)}</div>
   <div class="hm"><b>${esc(r.customer.name || 'Customer')}</b><span>${esc(r.model.name || 'Custom price')} · ${rm(+r.snap.price || 0)}</span><span>${esc(fmtDate(r.updatedAt))}</span></div>
   <div class="hp"><b>Banks ${esc(r.snap.bank)}%</b>Toyota ${esc(r.snap.toyota)}%</div>${withDelete ? `<button class="ib" data-del="${esc(r.id)}" aria-label="Delete ${esc(r.customer.name || 'screening')}">${TRASH}</button>` : ''}</div>`;
-/* the card on the home screen: New button, and the latest saved screenings to open again */
-export function savedHtml() {
-  const all = savedList(), top = all.slice(0, 3);
-  return `<div class="shead"><div class="eyebrow">Saved screenings${all.length ? ` · ${all.length}` : ''}</div><button type="button" class="btn sm" data-act="new">${PLUS}New</button></div>
-    ${top.length ? top.map(r => histRow(r, false)).join('') + (all.length > top.length ? `<button type="button" class="seeall" data-act="hist">See all ${all.length}</button>` : '')
-      : '<p class="hint" style="margin:2px 0 0">Every screening that reaches the result is saved here, so you can open it again later.</p>'}`;
+export { PLUS };
+
+/* ================= 0. home: previous customers and the New button ================= */
+const STEP_NAMES = ['Loan', 'Documents', 'Review', 'Result'];
+/* the rows of the list; q filters by customer name, model or date */
+export function homeListHtml(q = '') {
+  const all = savedList(), t = q.trim().toLowerCase();
+  const rows = t ? all.filter(r => `${r.customer.name} ${r.model.name} ${fmtDate(r.updatedAt)}`.toLowerCase().includes(t)) : all;
+  if (rows.length) return rows.map(r => histRow(r, true)).join('');
+  return all.length ? '<p class="empty">Nothing matches that search.</p>'
+    : '<p class="empty">No saved customers yet.<br>A screening is saved here when it reaches the result, so you can open it again later. The list syncs through Google Drive when you are signed in.</p>';
 }
-export const refreshSaved = () => { const el = document.getElementById('saved'); if (el) el.innerHTML = savedHtml(); };
+export function viewHome() {
+  const all = savedList();
+  const going = (S.model.price > 0 || S.analysed) && !S.recordId;   // started, but not at the result yet, so not in the list
+  const resume = going ? `<div class="card resume"><div class="rm1"><div class="eyebrow">In progress</div><b>${esc(S.customer.name || 'New customer')}</b><span>${esc(S.model.name || 'Custom price')} · ${STEP_NAMES[(S.step || 1) - 1]}</span></div><button type="button" class="btn sm" data-act="resume">Continue</button></div>` : '';
+  return `<div class="hero"><h1>Customers</h1><p>Open a customer you screened before, or start a new screening.</p></div>
+  ${resume}
+  <div class="eyebrow listhead">Previous customers${all.length ? ` · ${all.length}` : ''}</div>
+  ${all.length > 4 ? '<div class="srchw"><input class="in srch" id="homeQ" type="search" placeholder="Search name or model" autocomplete="off" aria-label="Search previous customers"></div>' : ''}
+  <div id="homeList">${homeListHtml()}</div>`;
+}
 
 /* ================= 1. loan setup ================= */
 const DOC ='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h7.5L19 8v12.5H7z"/><path d="M14.5 3.5V8H19M9.5 12.5h6M9.5 16h6"/></svg>';
@@ -37,7 +51,6 @@ export function view1() {
   const yrs = [3, 4, 5, 6, 7, 8, 9].map(y => `<label><input type="radio" name="yrs" value="${y}" data-f="loan.years" data-t="int" ${S.loan.years === y ? 'checked' : ''} ${S.loan.ez && y !== 9 ? 'disabled' : ''}><span>${y}</span></label>`).join('');
   const rb = rebateFor(S.model.name);
   return `<div class="hero"><h1>Will the loan be approved?</h1><p>Set the car and the numbers. Then add the customer's documents. The answer is ready in a minute.</p></div>
-  <div class="card saved" id="saved">${savedHtml()}</div>
   <div class="card"><div class="eyebrow">Customer</div>
     <button type="button" class="btn sec vsob" data-act="vso">${DOC}VSO order</button>
     <div class="hint vsoh">Fills the customer name and the car variant from a VSO order.</div>

@@ -1,10 +1,10 @@
-/* History and Settings sheets. */
-import { S, env, hooks, refreshCfg, loadData, syncLoan, modelGroups, rebateFor, saveDraftSoon, openRecord, savedList } from './state.js';
+/* Settings, model picker and VSO order sheets. */
+import { S, env, hooks, refreshCfg, loadData, syncLoan, modelGroups, rebateFor, saveDraftSoon } from './state.js';
 import * as Store from './store.js';
 import * as Steps from './steps.js';
 import { localOrders, driveOrders, mergeOrders, matchGrade, niceName } from './vso.js';
 import { DEFAULT_CFG } from './scoring.js';
-import { esc, rm, fmtDate, toast, parseMoney } from './util.js';
+import { esc, rm, toast, parseMoney } from './util.js';
 import { ringHtml, mountRings, setRing } from './ring.js';
 
 function open(title, html, label = 'Done') {
@@ -17,33 +17,6 @@ function open(title, html, label = 'Done') {
   document.addEventListener('keydown', onKey);
   scrim.addEventListener('click', e => { if (e.target === scrim || e.target.closest('[data-close]')) close(); });
   return { scrim, close, body: scrim.querySelector('.body'), onClose: f => closers.push(f) };
-}
-
-/* ---------------- history ---------------- */
-export function openHistory() {
-  const sh = open('Saved screenings', '<div class="srchw" hidden><input class="in srch" type="search" placeholder="Search name or model" autocomplete="off" aria-label="Search saved screenings"></div><div id="hl"></div>');
-  const wrap = sh.body.querySelector('.srchw'), q = sh.body.querySelector('.srch'), list = sh.body.querySelector('#hl');
-  const draw = () => {
-    const all = savedList(), t = q.value.trim().toLowerCase();
-    wrap.hidden = all.length <= 5;
-    const rows = t ? all.filter(r => `${r.customer.name} ${r.model.name} ${fmtDate(r.updatedAt)}`.toLowerCase().includes(t)) : all;
-    list.innerHTML = rows.length ? rows.map(r => Steps.histRow(r, true)).join('')
-      : all.length ? '<p class="empty">Nothing matches that search.</p>'
-        : '<p class="empty">No saved screenings yet. A screening is saved here when you reach the result.<br>The list syncs through Google Drive when you are signed in.</p>';
-  };
-  draw();
-  q.addEventListener('input', draw);
-  const onData = () => draw();
-  window.addEventListener('ls:data', onData);
-  sh.onClose(() => window.removeEventListener('ls:data', onData));
-  sh.body.addEventListener('click', e => {
-    const del = e.target.closest('[data-del]');
-    if (del) { e.stopPropagation(); if (confirm('Delete this screening from the saved list?')) { Store.deleteRecord(del.dataset.del); draw(); } return; }
-    const row = e.target.closest('.hist'); if (!row) return;
-    const r = savedList().find(x => x.id === row.dataset.id); if (!r) return;
-    sh.close(); openRecord(r);
-  });
-  sh.body.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('hist')) { e.preventDefault(); e.target.click(); } });
 }
 
 /* ---------------- settings ---------------- */
