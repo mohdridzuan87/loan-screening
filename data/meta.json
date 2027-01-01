@@ -1,7 +1,8 @@
 {
-  "refreshedAt": "2026-12-29T03:46:55.938Z",
+  "refreshedAt": "2027-01-01T01:57:01.693Z",
   "source": "https://mohdridzuan87.github.io/toyota-loan-calculator/",
   "changed": [
-    "prices.json"
+    "prices.json",
+    "rebates.json"
   ]
 }

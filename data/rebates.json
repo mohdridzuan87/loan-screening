@@ -1,7 +1,7 @@
 {
-  "month": "December 2026",
+  "month": "January 2027",
   "source": "https://www.toyota.com.my/en/promotions/monthly-promo.html",
-  "updatedAt": "2026-12-11",
+  "updatedAt": "2027-01-01",
   "byGrade": {
     "Vios 1.5 HEV AT": 14000,
     "Vios 1.5 HEV GR Sport": 12000,
@@ -205,4 +205,3 @@
   ],
   "unmapped": []
 }
-
