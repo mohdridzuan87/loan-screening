@@ -1,7 +1,7 @@
 {
   "source": "https://www.toyota.com.my/en/price-and-model-tools/price-list.html",
-  "updatedAt": "2026-12-11",
-  "checkedAt": "2027-01-01",
+  "updatedAt": "2027-01-01",
+  "checkedAt": "2027-01-02",
   "byGrade": {
     "Corolla Cross HEV GR Sport": 148800,
     "Hilux GR Sport 2.8 AT 4WD": 173280,
@@ -34,7 +34,7 @@
     "Hilux Double Cab 2.4E AT 4WD": 119880,
     "Hilux Double Cab 2.4E MT 4WD": 117880,
     "Hilux Single Cab 2.4 MT 4WD": 104880,
-    "Hiace Panel Van 3.0 Turbo Diesel": 127800,
+    "Hiace Panel Van 3.0 Turbo Diesel": 128352,
     "Hiace SLWB 2.8 Turbo Diesel": 172000
   },
   "missing": [
